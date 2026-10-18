@@ -63,6 +63,9 @@ JSON plaintexts are UTF-8 JSON objects. Readers must not depend on key order or 
   Example: `AEAQ-CAIB-…-AEAQ`.
   - Parsing ignores case, spaces and dashes.
   - It rejects any other length, characters outside the alphabet, or non-zero padding bits.
+- `recoveryAuthKey = HKDF-SHA256(recoveryKey, salt = empty, info = "vsp:v1:recovery-auth")` is sent
+  at sign-up and stored as `HMAC-SHA256(pepper, recoveryAuthKey)`. Recovery requires it, so control
+  of the email inbox alone can't overwrite someone's password slot.
 - **Changing the password** re-seals only the password slot of `accountKey` with the new `encKey`.
   Vaults and items are untouched.
 - **Recovering** the account opens the recovery slot, then sets a new password the same way.
@@ -133,4 +136,4 @@ Unknown fields must be preserved when an item is edited, so newer apps can add f
 
 ## 7. API
 
-Documented in `api.md`, generated from the backend once its routes are final.
+See `api.md` (flows and rules) and `openapi.json` (exact schemas, generated from the backend).
