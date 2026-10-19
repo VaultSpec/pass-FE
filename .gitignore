@@ -1,0 +1,3 @@
+# Each app is its own repo (VaultSpec/pass-ios, VaultSpec/pass-android)
+ios/
+android/
