@@ -22,7 +22,8 @@ import java.io.File
  * reference implementation) and the official X-Wing vectors. Read from disk, so there's one copy.
  */
 class ProtocolVectorTest {
-    private val spec = File(System.getProperty("user.dir")).resolve("../../spec").canonicalFile
+    /** The repo's spec/ folder (a copy of the shared spec; see spec/README.md). */
+    private val spec = File(System.getProperty("user.dir")).resolve("../spec").canonicalFile
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun load(name: String) = json.parseToJsonElement(spec.resolve(name).readText()).jsonObject
