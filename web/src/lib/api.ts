@@ -110,11 +110,19 @@ export const cloud = {
 
 // ─── Pass ────────────────────────────────────────────────────────────────────
 
+/** Runs [fn] while holding a lock shared by every tab of this site (Web Locks), or directly where there are none. */
+function exclusive<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+  return locks ? locks.request(name, fn) as Promise<T> : fn()
+}
+
 export class PassClient {
   access: string | null = null
   refreshToken: string | null = null
   onTokens: (refresh: string) => void = () => {}
   onSignedOut: () => void = () => {}
+  /** The newest refresh token stored by any tab; each one is single-use, so a stale copy would end the session. */
+  latestRefresh: () => string | null = () => null
   private refreshing: Promise<void> | null = null
 
   adopt(s: { access_token: string; refresh_token: string }) {
@@ -124,11 +132,15 @@ export class PassClient {
   }
 
   private async refresh() {
-    if (!this.refreshToken) throw new ApiError(401, 'unauthorized', 'Sign in again.')
     this.refreshing ??= (async () => {
       try {
-        const t = await request(PASS_API, 'POST', '/auth/refresh', { refresh_token: this.refreshToken }) as Session
-        this.adopt(t)
+        // One tab at a time: the server treats a refresh token used twice as stolen and ends the session
+        await exclusive('vsp.web.refresh', async () => {
+          const token = this.latestRefresh() ?? this.refreshToken
+          if (!token) throw new ApiError(401, 'unauthorized', 'Sign in again.')
+          const t = await request(PASS_API, 'POST', '/auth/refresh', { refresh_token: token }) as Session
+          this.adopt(t)
+        })
       } finally {
         this.refreshing = null
       }

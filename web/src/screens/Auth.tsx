@@ -37,6 +37,7 @@ export function SignIn() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const { working, error, setError, run } = useAction()
+  const { remember } = useStore()
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (creating && password.length < 10) return setError('Use at least 10 characters.')
@@ -57,6 +58,12 @@ export function SignIn() {
         <Field label="Password" hint={creating ? 'At least 10 characters. Your vault is encrypted with it, so pick one you’ll remember.' : undefined}>
           <PasswordInput value={password} onChange={setPassword} autoComplete={creating ? 'new-password' : 'current-password'} mono={false} />
         </Field>
+        <label className="check">
+          <input type="checkbox" checked={remember} onChange={(e) => passStore.setRemember(e.target.checked)} />
+          <span>Remember this device<span className="hint" style={{ display: 'block' }}>
+            {remember ? 'Stay signed in here. Next time you’ll only need your password to unlock.' : 'Sign out when you close this tab. Use this on shared computers.'}
+          </span></span>
+        </label>
         <ErrorText>{error}</ErrorText>
         <Button size="lg" block working={working} disabled={!email || !password}>{creating ? 'Create Account' : 'Continue'}</Button>
       </form>

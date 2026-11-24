@@ -1,8 +1,9 @@
 /**
  * The signed-in state: session, keys, decrypted vaults and items. Mirrors Store/PassStore.swift.
  *
- * Kept in this browser (localStorage): the Pass refresh token, the Cloud refresh token and the account's
- * sealed key material, so a reload asks only for the password. The password, masterKey, accountKey,
+ * Kept in this browser: the Pass refresh token, the Cloud refresh token and the account's sealed key material,
+ * so a reload asks only for the password. "Remember this device" keeps them in localStorage (every tab, across
+ * restarts); without it they go to sessionStorage and are forgotten when the tab closes. The password, masterKey, accountKey,
  * private keys, vault keys and item contents live only in memory and are dropped on lock.
  */
 import { useSyncExternalStore } from 'react'
@@ -46,6 +47,7 @@ interface Saved { email: string; refreshToken: string; cloudRefresh?: string; ac
 
 const SAVED_KEY = 'vsp.web.session'
 const SELECTED_KEY = 'vsp.web.selectedVault'
+const REMEMBER_KEY = 'vsp.web.remember'
 export const AUTO_LOCK_KEY = 'vsp.web.autoLock'
 
 function load<T>(key: string): T | null {
@@ -53,6 +55,23 @@ function load<T>(key: string): T | null {
 }
 function store(key: string, value: unknown) {
   try { if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)) } catch { /* private mode */ }
+}
+
+function loadSaved(): { saved: Saved; remembered: boolean } | null {
+  try {
+    const local = localStorage.getItem(SAVED_KEY)
+    if (local) return { saved: JSON.parse(local) as Saved, remembered: true }
+    const tab = sessionStorage.getItem(SAVED_KEY)
+    if (tab) return { saved: JSON.parse(tab) as Saved, remembered: false }
+  } catch { /* private mode */ }
+  return null
+}
+function saveSaved(value: Saved | null, remember: boolean) {
+  try {
+    localStorage.removeItem(SAVED_KEY)
+    sessionStorage.removeItem(SAVED_KEY)
+    if (value) (remember ? localStorage : sessionStorage).setItem(SAVED_KEY, JSON.stringify(value))
+  } catch { /* private mode */ }
 }
 
 export class Failure extends Error {}
@@ -67,6 +86,8 @@ class PassStore {
   syncing = false
   syncError: string | null = null
   fingerprint = ''
+  /** "Remember this device" on the sign-in screen; on by default. */
+  remember = load<boolean>(REMEMBER_KEY) ?? true
 
   private api = new PassClient()
   private accountKey: Uint8Array | null = null
@@ -87,7 +108,14 @@ class PassStore {
   constructor() {
     this.api.onTokens = (refresh) => this.persist({ refreshToken: refresh })
     this.api.onSignedOut = () => this.forget()
-    const saved = load<Saved>(SAVED_KEY)
+    // Tabs share one rotating refresh token, so always refresh with the newest one any tab has stored
+    this.api.latestRefresh = () => {
+      const s = loadSaved()?.saved
+      return s?.refreshToken && s.account?.user_id === this.account?.user_id ? s.refreshToken : null
+    }
+    const found = loadSaved()
+    const saved = found?.saved
+    if (found) this.remember = found.remembered
     if (saved?.account && saved.refreshToken) {
       this.email = saved.email
       this.account = saved.account
@@ -95,6 +123,10 @@ class PassStore {
       this.api.refreshToken = saved.refreshToken
       this.phase = { name: 'unlock', mode: saved.account.unlock_mode, previous: false }
     }
+    // Signed out in another tab: sign out here too
+    window.addEventListener('storage', (e) => {
+      if (e.key === SAVED_KEY && e.newValue == null && this.remember && this.phase.name !== 'signIn') this.forget()
+    })
   }
 
   // ─── Subscription ──────────────────────────────────────────────────────────
@@ -104,12 +136,18 @@ class PassStore {
   private changed() { this.version++; this.listeners.forEach((fn) => fn()) }
 
   private persist(patch: Partial<Saved>) {
-    const current = load<Saved>(SAVED_KEY)
-    const next = { ...(current ?? {}), ...patch } as Saved
-    if (next.account && next.refreshToken) store(SAVED_KEY, next)
+    const next = { ...(loadSaved()?.saved ?? {}), ...patch } as Saved
+    if (next.account && next.refreshToken) saveSaved(next, this.remember)
   }
 
   // ─── Sign in ───────────────────────────────────────────────────────────────
+
+  /** Whether this browser keeps the session after the tab closes. */
+  setRemember(remember: boolean) {
+    this.remember = remember
+    store(REMEMBER_KEY, remember)
+    this.changed()
+  }
 
   async signIn(email: string, password: string) {
     await cloud.login(email.trim(), password)
@@ -191,10 +229,10 @@ class PassStore {
   private adopt(session: Session) {
     this.account = session.account
     this.api.adopt(session)
-    store(SAVED_KEY, {
+    saveSaved({
       email: session.account.email, refreshToken: session.refresh_token,
       cloudRefresh: this.cloudRefresh ?? undefined, account: session.account,
-    } satisfies Saved)
+    } satisfies Saved, this.remember)
   }
 
   private async masterKey(password: string, account = this.account!) {
@@ -251,7 +289,7 @@ class PassStore {
   }
 
   private forget() {
-    store(SAVED_KEY, null)
+    saveSaved(null, this.remember)
     this.lock()
     this.account = null
     this.cloudRefresh = null
