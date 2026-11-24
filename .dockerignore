@@ -1,0 +1,7 @@
+**/node_modules
+**/dist
+**/.claude
+**/*.test.ts
+**/.DS_Store
+brand
+spec
