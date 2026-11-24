@@ -60,7 +60,7 @@ function CodeCard({ item, value, sub, now, onOpen }: { item: Item; value: string
   return (
     <div className="code-card">
       <div className="head">
-        <ItemIcon payload={item.payload} size={36} />
+        <ItemIcon payload={item.payload} size={28} />
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="truncate" style={{ fontWeight: 600 }}>{displayTitle(item.payload)}</div>
           {sub ? <div className="muted small truncate">{sub}</div> : null}

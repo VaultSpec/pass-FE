@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowLeft, Download, ExternalLink, Eye, EyeOff, FileText, FolderInput, Image, KeyRound, Paperclip, Pencil, Star, Trash2, X } from 'lucide-react'
 import {
-  displayTitle, formatBytes, formatCode, groupCardNumber, isSecret, kindOf, parseTotp, passkeysOf, sections, text, totpCode,
+  displayTitle, formatBytes, formatCode, groupCardNumber, host, isSecret, kindOf, parseTotp, passkeysOf, sections, text, totpCode,
   totpRemaining, TYPES, typeLabel, typeOf,
 } from '../lib/items'
 import type { Attachment, CustomField, FieldKind, FieldSpec, Passkey } from '../lib/items'
@@ -34,16 +34,16 @@ export function ItemDetail({ item, onBack, onEdit, onMoved }: { item: Item; onBa
         {canEdit ? (
           <IconButton label={p.favorite ? 'Remove from favorites' : 'Add to favorites'} className={p.favorite ? 'on' : ''}
             onClick={() => store.toggleFavorite(item).catch((e) => toast((e as Error).message))}>
-            <Star size={18} fill={p.favorite ? 'currentColor' : 'none'} />
+            <Star size={16} strokeWidth={1.75} fill={p.favorite ? 'currentColor' : 'none'} />
           </IconButton>
         ) : null}
-        {canMove ? <IconButton label="Move to vault" onClick={() => setMoving(true)}><FolderInput size={18} /></IconButton> : null}
-        {canEdit ? <IconButton label="Delete" onClick={() => setDeleting(true)}><Trash2 size={18} /></IconButton> : null}
-        {canEdit ? <button className="btn btn-secondary btn-sm" onClick={onEdit} style={{ marginLeft: 4 }}><Pencil size={15} />Edit</button> : null}
+        {canMove ? <IconButton label="Move to vault" onClick={() => setMoving(true)}><FolderInput size={16} strokeWidth={1.75} /></IconButton> : null}
+        {canEdit ? <IconButton label="Delete" onClick={() => setDeleting(true)}><Trash2 size={16} strokeWidth={1.75} /></IconButton> : null}
+        {canEdit ? <button className="btn btn-secondary btn-sm" onClick={onEdit} style={{ marginLeft: 4 }}><Pencil size={14} />Edit</button> : null}
       </div>
       <article className="detail">
         <header className="detail-hero">
-          <ItemIcon payload={p} size={64} />
+          <ItemIcon payload={p} size={36} />
           <div className="grow">
             <h1>{displayTitle(p)}</h1>
             <div className="meta">
@@ -57,7 +57,7 @@ export function ItemDetail({ item, onBack, onEdit, onMoved }: { item: Item; onBa
           {builtin.length || (p.urls?.length && type === 'login') ? (
             <div className="group">
               {builtin.map(([spec, value]) => <ValueRow key={spec.key} label={spec.label} kind={spec.kind} value={value} cardNumber={spec.key === 'number'} />)}
-              {type === 'login' ? (p.urls ?? []).map((u, i) => <ValueRow key={`u${i}`} label={i === 0 ? 'Website' : 'Website'} kind="url" value={u} />) : null}
+              {type === 'login' && p.urls?.length ? <Websites urls={p.urls} /> : null}
             </div>
           ) : null}
 
@@ -96,28 +96,41 @@ export function ItemDetail({ item, onBack, onEdit, onMoved }: { item: Item; onBa
   )
 }
 
-function ValueRow({ label, kind, value, cardNumber }: { label: string; kind: FieldKind; value: string; cardNumber?: boolean }) {
+function Websites({ urls }: { urls: string[] }) {
+  const [open, setOpen] = useState(false)
+  const shown = open ? urls : urls.slice(0, 1)
+  return shown.map((url, i) => (
+    <ValueRow key={`${url}-${i}`} label={i === 0 ? 'Website' : 'Website'} kind="url" value={url}
+      display={host(url) || url} title={url}
+      more={!open && i === 0 && urls.length > 1 ? urls.length - 1 : 0} onMore={() => setOpen(true)} />
+  ))
+}
+
+function ValueRow({ label, kind, value, cardNumber, display: displayOverride, title, more, onMore }: {
+  label: string; kind: FieldKind; value: string; cardNumber?: boolean; display?: string; title?: string; more?: number; onMore?: () => void
+}) {
   const [shown, setShown] = useState(false)
   const copy = useCopy()
   if (kind === 'totp') return <TotpRow label={label} value={value} />
   const secret = isSecret(kind)
-  const display = secret && !shown ? '•'.repeat(Math.min(14, Math.max(8, value.length))) : cardNumber ? groupCardNumber(value) : value
+  const display = secret && !shown ? '•'.repeat(Math.min(14, Math.max(8, value.length))) : cardNumber ? groupCardNumber(value) : (displayOverride ?? value)
   const mono = secret && shown || kind === 'number'
   let extra: ReactNode = null
   if (kind === 'url') {
     const href = value.includes('://') ? value : `https://${value}`
-    extra = <IconButton label="Open" onClick={() => window.open(href, '_blank', 'noopener,noreferrer')}><ExternalLink size={17} /></IconButton>
+    extra = <IconButton label="Open" onClick={() => window.open(href, '_blank', 'noopener,noreferrer')}><ExternalLink size={15} strokeWidth={1.75} /></IconButton>
   }
   return (
     <div className="field-row">
-      <div className="grow">
+      <div className="grow" style={{ minWidth: 0 }}>
         <div className="k">{label}</div>
-        <div className={`v copyable ${mono ? 'mono' : ''}`} onClick={() => copy(value, `${label} copied`)} title="Click to copy">
+        <div className={`v copyable ${mono ? 'mono' : ''}`} onClick={() => copy(value, `${label} copied`)} title={title ?? 'Click to copy'}>
           {kind === 'email' ? <span>{value}</span> : display}
         </div>
       </div>
       <div className="actions">
-        {secret ? <IconButton label={shown ? 'Hide' : 'Reveal'} onClick={() => setShown(!shown)}>{shown ? <EyeOff size={17} /> : <Eye size={17} />}</IconButton> : null}
+        {more ? <button type="button" className="more-count" onClick={onMore}>+{more}</button> : null}
+        {secret ? <IconButton label={shown ? 'Hide' : 'Reveal'} onClick={() => setShown(!shown)}>{shown ? <EyeOff size={15} strokeWidth={1.75} /> : <Eye size={15} strokeWidth={1.75} />}</IconButton> : null}
         {extra}
         <CopyButton value={value} what={`${label} copied`} />
       </div>

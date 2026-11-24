@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ItemType, Payload } from '../lib/items'
-import { displayTitle, typeOf } from '../lib/items'
+import { host, text, typeOf } from '../lib/items'
 
 // ─── Logo ────────────────────────────────────────────────────────────────────
 
@@ -62,33 +62,42 @@ export const TYPE_ICON: Record<ItemType, { icon: LucideIcon; tint: string }> = {
   one_time_code: { icon: Timer, tint: '#5EEAD4' },
 }
 
-export function TypeDisc({ type, size = 40 }: { type: ItemType | null; size?: number }) {
+export function TypeDisc({ type, size = 28 }: { type: ItemType | null; size?: number }) {
   const spec = type ? TYPE_ICON[type] : { icon: FileText, tint: '#A1A1AA' }
   const Icon = spec.icon
   return (
     <span className="disc" style={{ width: size, height: size, color: spec.tint }} aria-hidden>
-      <Icon size={Math.round(size * 0.42)} strokeWidth={2.1} />
+      <Icon size={Math.round(size * 0.46)} strokeWidth={1.75} />
     </span>
   )
 }
 
-function stableHash(s: string) {
-  let h = 5381
-  for (const ch of s.toLowerCase()) h = (Math.imul(h, 33) + ch.codePointAt(0)!) | 0
-  return Math.abs(h)
-}
-
-export function ItemIcon({ payload, size = 40 }: { payload: Payload; size?: number }) {
+/** Host worth a brand icon: a login, server, mailbox, or API hostname, not an IP. */
+export function brandHost(payload: Payload): string {
   const type = typeOf(payload)
-  if (type !== 'login') return <TypeDisc type={type} size={size} />
-  const name = displayTitle(payload)
-  const hue = stableHash(name) % 360
-  return (
-    <span className="disc monogram" aria-hidden
-      style={{ width: size, height: size, fontSize: size * 0.42, color: `hsl(${hue} 70% var(--mono-l, 68%))` }}>
-      {[...name][0]?.toUpperCase() ?? '?'}
-    </span>
-  )
+  const raw = type === 'login' ? payload.urls?.[0]
+    : type === 'server' ? text(payload, 'url')
+    : type === 'email_account' ? text(payload, 'email').split('@').pop()
+    : type === 'api_credential' || type === 'database' ? text(payload, 'hostname')
+    : ''
+  const name = host(raw ?? '').toLowerCase()
+  if (!name.includes('.') || /^\d{1,3}(\.\d{1,3}){3}$/.test(name)) return ''
+  return name
+}
+
+export function ItemIcon({ payload, size = 28 }: { payload: Payload; size?: number }) {
+  const site = brandHost(payload)
+  const [broken, setBroken] = useState('')
+  if (site && broken !== site) {
+    const px = Math.round(size * 0.62)
+    return (
+      <span className="disc brand" aria-hidden style={{ width: size, height: size }} title={site}>
+        <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(site)}&sz=64`} alt=""
+          width={px} height={px} referrerPolicy="no-referrer" onError={() => setBroken(site)} />
+      </span>
+    )
+  }
+  return <TypeDisc type={typeOf(payload)} size={size} />
 }
 
 export const VAULT_ICONS: { name: string; icon: LucideIcon }[] = [
@@ -107,7 +116,7 @@ export function VaultBadge({ icon, size = 34, all = false, selected = false }: {
       width: size, height: size, color: selected ? '#fff' : 'var(--text)',
       background: selected ? 'var(--accent)' : undefined, borderColor: selected ? 'var(--accent)' : undefined,
     }}>
-      <Icon size={Math.round(size * 0.44)} strokeWidth={2.1} />
+      <Icon size={Math.round(size * 0.5)} strokeWidth={1.75} />
     </span>
   )
 }

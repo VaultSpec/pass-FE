@@ -38,7 +38,7 @@ export function VaultPicker({ onPick, onManage, onClose }: { onPick: (id: string
     const n = v ? store.items.filter((i) => i.vaultId === v.id).length : store.items.length
     return (
       <button key={v?.id ?? 'all'} className="group-row" onClick={() => onPick(v?.id ?? null)}>
-        <VaultBadge icon={v?.icon} all={!v} size={40} selected={selected} />
+        <VaultBadge icon={v?.icon} all={!v} size={28} selected={selected} />
         <span className="grow">
           <span style={{ display: 'block', fontWeight: 600 }}>{v?.name ?? 'All Vaults'}</span>
           <span className="muted small">{v ? `${roleLabel(v.role)} · ${count(n)}` : count(n)}</span>
@@ -75,7 +75,7 @@ export function VaultsModal({ onClose }: { onClose: () => void }) {
       <div className="group">
         {store.vaults.map((v) => (
           <button key={v.id} className="group-row" onClick={() => v.canRename && setEditing(v)} disabled={!v.canRename} style={{ cursor: v.canRename ? 'pointer' : 'default' }}>
-            <VaultBadge icon={v.icon} size={40} />
+            <VaultBadge icon={v.icon} size={28} />
             <span className="grow">
               <span style={{ display: 'block', fontWeight: 600 }}>{v.name}</span>
               <span className="muted small">{roleLabel(v.role)} · {count(store.items.filter((i) => i.vaultId === v.id).length)}</span>
@@ -131,7 +131,7 @@ export function VaultEditModal({ vault, onClose, onCreated }: { vault: VaultInfo
       <Button variant="secondary" onClick={onClose} disabled={working}>Cancel</Button>
       <Button onClick={save} working={working} disabled={!name.trim()}>{vault ? 'Save' : 'Create'}</Button>
     </>}>
-      <div className="row" style={{ justifyContent: 'center', padding: '4px 0 8px' }}><VaultBadge icon={icon} size={64} selected /></div>
+      <div className="row" style={{ justifyContent: 'center', padding: '4px 0 8px' }}><VaultBadge icon={icon} size={36} selected /></div>
       <Field label="Name">
         <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Work" autoFocus maxLength={60}
           onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) void save() }} />
@@ -164,7 +164,7 @@ export function MoveItemModal({ item, onClose, onMoved }: { item: Item; onClose:
       <div className="group">
         {targets.map((v) => (
           <button key={v.id} className="group-row" onClick={() => move(v)} disabled={!!working}>
-            <VaultBadge icon={v.icon} size={40} />
+            <VaultBadge icon={v.icon} size={28} />
             <span className="grow"><span style={{ display: 'block', fontWeight: 600 }}>{v.name}</span><span className="muted small">{roleLabel(v.role)}</span></span>
             {working === v.id ? <Spinner /> : <ChevronRight size={18} className="muted" />}
           </button>

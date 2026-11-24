@@ -113,7 +113,6 @@ export function Home() {
             <VaultSwitcher onClick={() => setPickingVault(true)} />
             <div className="grow" />
             <SortMenu sort={sort} onSort={(s) => { setSort(s); localStorage.setItem('vsp.web.sort', s) }} />
-            <IconButton label="New item (N)" className="lg primary" onClick={() => setNewItem(true)}><Plus size={20} /></IconButton>
           </div>
           <div className="search">
             <Search size={17} />
@@ -146,7 +145,7 @@ export function Home() {
               onMoved={(moved) => { if (store.selectedVault) store.selectVault(moved.vaultId); setSelectedId(moved.id) }} />
           ) : (
             <div className="empty" style={{ height: '100%' }}>
-              <Logo size={56} />
+              <Logo size={40} />
               <h3>{store.items.length ? 'Select an item' : 'Welcome to VaultSpec Pass'}</h3>
               <p style={{ maxWidth: 340 }}>{store.items.length
                 ? 'Choose something from the list to see it here.'
@@ -179,7 +178,7 @@ function SortMenu({ sort, onSort }: { sort: 'name' | 'recent'; onSort: (s: 'name
   useOutside(ref, () => setOpen(false), open)
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <IconButton label="Sort" onClick={() => setOpen(!open)}><ArrowDownUp size={18} /></IconButton>
+      <IconButton label="Sort" onClick={() => setOpen(!open)}><ArrowDownUp size={16} strokeWidth={1.75} /></IconButton>
       {open ? (
         <div className="menu" style={{ right: 0, top: 42 }}>
           {(['name', 'recent'] as const).map((s) => (
@@ -199,9 +198,9 @@ function VaultSwitcher({ onClick }: { onClick: () => void }) {
   const v = store.selectedVault ? store.vault(store.selectedVault) : null
   return (
     <button className="vault-switch" onClick={onClick} aria-label={`Vault: ${v?.name ?? 'All Vaults'}. Switch vault`}>
-      <VaultBadge icon={v?.icon} all={!v} size={36} />
+      <VaultBadge icon={v?.icon} all={!v} size={22} />
       <span className="name truncate">{v?.name ?? 'All Vaults'}</span>
-      <ChevronDown size={16} className="muted" style={{ flex: 'none' }} />
+      <ChevronDown size={14} className="muted" style={{ flex: 'none' }} />
     </button>
   )
 }
@@ -214,7 +213,7 @@ function ItemList({ items, sort, selectedId, onSelect, empty }: {
   if (!items.length) {
     return (
       <div className="empty" style={{ flex: 1 }}>
-        <span className="disc" style={{ width: 56, height: 56 }}><KeyRound size={24} /></span>
+        <span className="disc" style={{ width: 40, height: 40 }}><KeyRound size={18} strokeWidth={1.75} /></span>
         <h3>{empty.title}</h3>
         <p style={{ maxWidth: 280 }}>{empty.text}</p>
         {empty.action ? <button className="btn btn-primary btn-sm" onClick={empty.action}><Plus size={16} />New Item</button> : null}
@@ -236,14 +235,14 @@ function ItemList({ items, sort, selectedId, onSelect, empty }: {
     <div className="list-scroll" role="listbox" aria-label="Items">
       {rows.map((r) => 'head' in r ? <div key={`h-${r.head}`} className="list-section">{r.head}</div> : (
         <button key={r.item.id} className="list-row" role="option" aria-selected={r.item.id === selectedId} onClick={() => onSelect(r.item)}>
-          <ItemIcon payload={r.item.payload} size={40} />
+          <ItemIcon payload={r.item.payload} size={28} />
           <span className="grow">
             <span className="title truncate" style={{ display: 'block' }}>{displayTitle(r.item.payload)}</span>
             <span className="sub truncate" style={{ display: 'block' }}>
               {[subtitle(r.item.payload), showVault ? store.vault(r.item.vaultId)?.name : ''].filter(Boolean).join(' · ') || TYPES[r.item.payload.type as ItemType]?.label}
             </span>
           </span>
-          {r.item.payload.favorite ? <Star size={15} className="fav" fill="currentColor" /> : null}
+          {r.item.payload.favorite ? <Star size={12} className="fav" fill="currentColor" /> : null}
         </button>
       ))}
     </div>
@@ -262,26 +261,24 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
   return (
     <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Navigation">
       <div className="sidebar-head">
-        <Logo size={30} />
+        <Logo size={24} />
         <span className="name grow">VaultSpec Pass</span>
         <IconButton label={store.syncing ? 'Syncing' : 'Sync now'} onClick={() => store.sync()} disabled={store.syncing}>
-          <RefreshCw size={16} style={store.syncing ? { animation: 'spin 0.9s linear infinite' } : undefined} />
+          <RefreshCw size={15} strokeWidth={1.75} style={store.syncing ? { animation: 'spin 0.9s linear infinite' } : undefined} />
         </IconButton>
       </div>
-      <div style={{ padding: '6px 14px 4px' }}>
-        <button className="btn btn-primary btn-block" onClick={onNew}><Plus size={18} />New Item</button>
-      </div>
+      <button className="btn btn-primary btn-block" onClick={onNew}><Plus size={15} strokeWidth={1.75} />New Item</button>
       {store.syncError ? <p className="error-text" style={{ padding: '8px 18px 0' }}>{store.syncError}</p> : null}
       <nav className="sidebar-scroll">
         <div className="side-title"><span>Vaults</span><button onClick={onManage}><FolderCog size={13} style={{ verticalAlign: -2 }} /> Manage</button></div>
         <button className="side-item" aria-current={onVaultRoute && !store.selectedVault} onClick={() => onVault(null)}>
-          <Layers size={18} />All Vaults<span className="count">{store.items.length}</span>
+          <Layers size={15} strokeWidth={1.75} />All Vaults<span className="count">{store.items.length}</span>
         </button>
         {store.vaults.map((v) => {
           const Icon = vaultIcon(v.icon)
           return (
             <button key={v.id} className="side-item" aria-current={onVaultRoute && store.selectedVault === v.id} onClick={() => onVault(v.id)}>
-              <Icon size={18} /><span className="truncate">{v.name}</span>
+              <Icon size={15} strokeWidth={1.75} /><span className="truncate">{v.name}</span>
               <span className="count">{store.items.filter((i) => i.vaultId === v.id).length}</span>
             </button>
           )
@@ -289,16 +286,16 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
 
         <div className="side-title"><span>Categories</span></div>
         <button className="side-item" aria-current={onVaultRoute && filter === 'all'} onClick={() => onFilter('all')}>
-          <KeyRound size={18} />All Items<span className="count">{inVault.length}</span>
+          <KeyRound size={15} strokeWidth={1.75} />All Items<span className="count">{inVault.length}</span>
         </button>
         <button className="side-item" aria-current={onVaultRoute && filter === 'favorites'} onClick={() => onFilter('favorites')}>
-          <Star size={18} />Favorites<span className="count">{favs}</span>
+          <Star size={15} strokeWidth={1.75} />Favorites<span className="count">{favs}</span>
         </button>
         {types.map((t) => {
           const Icon = TYPE_ICON[t].icon
           return (
             <button key={t} className="side-item" aria-current={onVaultRoute && filter === t} onClick={() => onFilter(t)}>
-              <Icon size={18} /><span className="truncate">{TYPES[t].label}</span>
+              <Icon size={15} strokeWidth={1.75} /><span className="truncate">{TYPES[t].label}</span>
               <span className="count">{inVault.filter((i) => i.payload.type === t).length}</span>
             </button>
           )
@@ -306,17 +303,17 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
 
         <div className="side-title"><span>Tools</span></div>
         <button className="side-item" aria-current={route === 'codes'} onClick={() => onGo('codes')}>
-          <Timer size={18} />One-Time Codes<span className="count">{inVault.filter((i) => totpsOf(i.payload).length).length || ''}</span>
+          <Timer size={15} strokeWidth={1.75} />One-Time Codes<span className="count">{inVault.filter((i) => totpsOf(i.payload).length).length || ''}</span>
         </button>
-        <button className="side-item" aria-current={route === 'generator'} onClick={() => onGo('generator')}><Sparkles size={18} />Password Generator</button>
-        <button className="side-item" aria-current={route === 'import'} onClick={() => onGo('import')}><Download size={18} />Import</button>
-        <button className="side-item" aria-current={route === 'export'} onClick={() => onGo('export')}><Upload size={18} />Export</button>
+        <button className="side-item" aria-current={route === 'generator'} onClick={() => onGo('generator')}><Sparkles size={15} strokeWidth={1.75} />Password Generator</button>
+        <button className="side-item" aria-current={route === 'import'} onClick={() => onGo('import')}><Download size={15} strokeWidth={1.75} />Import</button>
+        <button className="side-item" aria-current={route === 'export'} onClick={() => onGo('export')}><Upload size={15} strokeWidth={1.75} />Export</button>
       </nav>
       <div className="side-foot">
         <span className="avatar">{store.email[0]?.toUpperCase()}</span>
         <span className="grow truncate small" title={store.email}>{store.email}</span>
-        <IconButton label="Settings" className={route === 'settings' ? 'on' : ''} onClick={() => onGo('settings')}><SettingsIcon size={18} /></IconButton>
-        <IconButton label="Lock" onClick={() => store.lock()}><Lock size={18} /></IconButton>
+        <IconButton label="Settings" className={route === 'settings' ? 'on' : ''} onClick={() => onGo('settings')}><SettingsIcon size={15} strokeWidth={1.75} /></IconButton>
+        <IconButton label="Lock" onClick={() => store.lock()}><Lock size={15} strokeWidth={1.75} /></IconButton>
       </div>
     </aside>
   )

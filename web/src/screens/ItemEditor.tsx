@@ -119,7 +119,7 @@ export function ItemEditor({ item, type, onCancel, onSaved, onDeleted }: {
       </div>
       <form className="editor" onSubmit={(e) => { e.preventDefault(); void save() }}>
         <div className="row" style={{ gap: 16 }}>
-          <ItemIcon payload={{ ...base, title, urls }} size={56} />
+          <ItemIcon payload={{ ...base, title, urls }} size={36} />
           <input className="editor-title" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!item} aria-label="Title" />
         </div>
 
