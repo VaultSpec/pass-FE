@@ -1,0 +1,36 @@
+import { useEffect } from 'react'
+import { AUTO_LOCK_KEY, passStore, useStore } from './lib/store'
+import { ToastProvider } from './ui/kit'
+import { RecoveryKit, SignIn, Unlock, VerifyCode } from './screens/Auth'
+import { Home } from './screens/Home'
+
+/** Locks after the chosen idle time, and when the tab has been hidden that long. */
+function useAutoLock(active: boolean) {
+  useEffect(() => {
+    if (!active) return
+    let last = Date.now()
+    const touch = () => { last = Date.now() }
+    const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'wheel'] as const
+    events.forEach((e) => window.addEventListener(e, touch, { passive: true }))
+    const timer = window.setInterval(() => {
+      const minutes = Number(localStorage.getItem(AUTO_LOCK_KEY) ?? 15)
+      if (minutes > 0 && Date.now() - last > minutes * 60_000) passStore.lock()
+    }, 10_000)
+    return () => { events.forEach((e) => window.removeEventListener(e, touch)); window.clearInterval(timer) }
+  }, [active])
+}
+
+export function App() {
+  const store = useStore()
+  const phase = store.phase
+  useAutoLock(phase.name === 'unlocked')
+  let screen
+  switch (phase.name) {
+    case 'signIn': screen = <SignIn />; break
+    case 'verify': screen = <VerifyCode email={phase.email} />; break
+    case 'recoveryKit': screen = <RecoveryKit recoveryKey={phase.recoveryKey} />; break
+    case 'unlock': screen = <Unlock key={`${phase.mode}${phase.previous}`} mode={phase.mode} previous={phase.previous} />; break
+    case 'unlocked': screen = <Home />; break
+  }
+  return <ToastProvider>{screen}</ToastProvider>
+}

@@ -1,0 +1,176 @@
+import { useEffect, useState } from 'react'
+import { Check, ChevronRight, Plus, Settings2 } from 'lucide-react'
+import { formatBytes, NEW_ITEM_GROUPS, TYPES } from '../lib/items'
+import type { ItemType } from '../lib/items'
+import type { StorageUsage } from '../lib/api'
+import { useStore } from '../lib/store'
+import type { Item, VaultInfo } from '../lib/store'
+import { Button, Confirm, ErrorText, Field, Modal, Spinner, TypeDisc, VAULT_ICONS, VaultBadge, useToast } from '../ui/kit'
+
+export const roleLabel = (role: string) =>
+  role === 'owner' ? 'Yours' : role === 'admin' ? 'Shared · admin' : role === 'editor' ? 'Shared · can edit' : 'Shared · view only'
+
+const count = (n: number) => `${n} item${n === 1 ? '' : 's'}`
+
+export function NewItemModal({ onPick, onClose }: { onPick: (t: ItemType) => void; onClose: () => void }) {
+  return (
+    <Modal title="New Item" onClose={onClose} wide>
+      {NEW_ITEM_GROUPS.map(([group, types]) => (
+        <div key={group} className="section" style={{ gap: 6 }}>
+          <div className="group-title" style={{ margin: '4px 4px 0' }}>{group}</div>
+          <div className="type-grid">
+            {types.map((t) => (
+              <button key={t} className="type-option" onClick={() => onPick(t)}>
+                <TypeDisc type={t} size={38} />{TYPES[t].label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </Modal>
+  )
+}
+
+export function VaultPicker({ onPick, onManage, onClose }: { onPick: (id: string | null) => void; onManage: () => void; onClose: () => void }) {
+  const store = useStore()
+  const row = (v: VaultInfo | null) => {
+    const selected = store.selectedVault === (v?.id ?? null)
+    const n = v ? store.items.filter((i) => i.vaultId === v.id).length : store.items.length
+    return (
+      <button key={v?.id ?? 'all'} className="group-row" onClick={() => onPick(v?.id ?? null)}>
+        <VaultBadge icon={v?.icon} all={!v} size={40} selected={selected} />
+        <span className="grow">
+          <span style={{ display: 'block', fontWeight: 600 }}>{v?.name ?? 'All Vaults'}</span>
+          <span className="muted small">{v ? `${roleLabel(v.role)} · ${count(n)}` : count(n)}</span>
+        </span>
+        {selected ? <Check size={18} style={{ color: 'var(--accent-text)' }} /> : null}
+      </button>
+    )
+  }
+  return (
+    <Modal title="Vaults" onClose={onClose}>
+      <div className="group">
+        {row(null)}
+        {store.vaults.map(row)}
+      </div>
+      <button className="group-row card" onClick={onManage}>
+        <span className="ico"><Settings2 size={17} /></span>
+        <span className="grow"><span style={{ display: 'block', fontWeight: 600 }}>Manage Vaults</span><span className="muted small">Create, rename or delete vaults</span></span>
+        <ChevronRight size={18} className="muted" />
+      </button>
+    </Modal>
+  )
+}
+
+export function VaultsModal({ onClose }: { onClose: () => void }) {
+  const store = useStore()
+  const [editing, setEditing] = useState<VaultInfo | 'new' | null>(null)
+  const [usage, setUsage] = useState<StorageUsage | null>(null)
+  useEffect(() => { store.storageUsage().then(setUsage).catch(() => {}) }, [store])
+
+  if (editing) return <VaultEditModal vault={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
+  const pct = usage ? Math.min(100, (usage.used / usage.limit) * 100) : 0
+  return (
+    <Modal title="Vaults & File Storage" onClose={onClose}>
+      <div className="group">
+        {store.vaults.map((v) => (
+          <button key={v.id} className="group-row" onClick={() => v.canRename && setEditing(v)} disabled={!v.canRename} style={{ cursor: v.canRename ? 'pointer' : 'default' }}>
+            <VaultBadge icon={v.icon} size={40} />
+            <span className="grow">
+              <span style={{ display: 'block', fontWeight: 600 }}>{v.name}</span>
+              <span className="muted small">{roleLabel(v.role)} · {count(store.items.filter((i) => i.vaultId === v.id).length)}</span>
+            </span>
+            {v.canRename ? <ChevronRight size={18} className="muted" /> : null}
+          </button>
+        ))}
+        <button className="add-row" onClick={() => setEditing('new')}><span className="plus"><Plus size={15} /></span>New Vault</button>
+      </div>
+      <div className="card" style={{ padding: 16 }}>
+        <div className="row" style={{ marginBottom: 10 }}>
+          <span className="grow" style={{ fontWeight: 600 }}>File storage</span>
+          <span className="muted small">{usage ? `${formatBytes(usage.used)} of ${formatBytes(usage.limit)}` : <Spinner />}</span>
+        </div>
+        <div className="meter"><i style={{ width: `${pct}%`, background: pct > 90 ? 'var(--danger)' : 'var(--gradient)' }} /></div>
+        <p className="hint" style={{ marginTop: 10 }}>Files in vaults you own count toward your storage. Each file can be up to {usage ? formatBytes(usage.max_file_size) : '25 MB'}.</p>
+      </div>
+    </Modal>
+  )
+}
+
+export function VaultEditModal({ vault, onClose, onCreated }: { vault: VaultInfo | null; onClose: () => void; onCreated?: (id: string) => void }) {
+  const store = useStore()
+  const toast = useToast()
+  const [name, setName] = useState(vault?.name ?? '')
+  const [icon, setIcon] = useState(vault?.icon || 'vault')
+  const [working, setWorking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const n = vault ? store.items.filter((i) => i.vaultId === vault.id).length : 0
+
+  const save = async () => {
+    setWorking(true); setError(null)
+    try {
+      if (vault) await store.updateVault(vault, name, icon)
+      else onCreated?.(await store.createVault(name, icon))
+      toast(vault ? 'Vault updated' : 'Vault created')
+      onClose()
+    } catch (e) { setError((e as Error).message); setWorking(false) }
+  }
+
+  if (deleting && vault) {
+    return (
+      <Confirm title={`Delete “${vault.name}”?`} danger action="Delete Vault" onClose={() => setDeleting(false)}
+        message={<>This permanently deletes the vault and {n ? <b style={{ color: 'var(--text)' }}>{count(n)}</b> : 'everything'} in it, including attached files, for everyone it’s shared with. This can’t be undone.</>}
+        onConfirm={async () => { await store.deleteVault(vault); toast('Vault deleted'); onClose() }} />
+    )
+  }
+
+  return (
+    <Modal title={vault ? 'Edit Vault' : 'New Vault'} onClose={onClose} footer={<>
+      {vault?.isOwner ? <Button variant="danger" onClick={() => setDeleting(true)} disabled={working} style={{ marginRight: 'auto' }}>Delete</Button> : null}
+      <Button variant="secondary" onClick={onClose} disabled={working}>Cancel</Button>
+      <Button onClick={save} working={working} disabled={!name.trim()}>{vault ? 'Save' : 'Create'}</Button>
+    </>}>
+      <div className="row" style={{ justifyContent: 'center', padding: '4px 0 8px' }}><VaultBadge icon={icon} size={64} selected /></div>
+      <Field label="Name">
+        <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Work" autoFocus maxLength={60}
+          onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) void save() }} />
+      </Field>
+      <div>
+        <span className="label">Icon</span>
+        <div className="icon-grid">
+          {VAULT_ICONS.map(({ name: n, icon: Icon }) => (
+            <button key={n} type="button" aria-pressed={icon === n} aria-label={n} onClick={() => setIcon(n)}><Icon size={20} /></button>
+          ))}
+        </div>
+      </div>
+      <ErrorText>{error}</ErrorText>
+    </Modal>
+  )
+}
+
+export function MoveItemModal({ item, onClose, onMoved }: { item: Item; onClose: () => void; onMoved: (i: Item) => void }) {
+  const store = useStore()
+  const [working, setWorking] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const targets = store.vaults.filter((v) => v.canEdit && v.id !== item.vaultId)
+  const move = async (v: VaultInfo) => {
+    setWorking(v.id); setError(null)
+    try { onMoved(await store.move(item, v.id)) } catch (e) { setError((e as Error).message); setWorking(null) }
+  }
+  return (
+    <Modal title="Move to Vault" onClose={onClose} dismissable={!working}>
+      <p className="muted small">It’s re-encrypted with the other vault’s key. Its files go with it.</p>
+      <div className="group">
+        {targets.map((v) => (
+          <button key={v.id} className="group-row" onClick={() => move(v)} disabled={!!working}>
+            <VaultBadge icon={v.icon} size={40} />
+            <span className="grow"><span style={{ display: 'block', fontWeight: 600 }}>{v.name}</span><span className="muted small">{roleLabel(v.role)}</span></span>
+            {working === v.id ? <Spinner /> : <ChevronRight size={18} className="muted" />}
+          </button>
+        ))}
+      </div>
+      <ErrorText>{error}</ErrorText>
+    </Modal>
+  )
+}

@@ -1,0 +1,590 @@
+/**
+ * The signed-in state: session, keys, decrypted vaults and items. Mirrors Store/PassStore.swift.
+ *
+ * Kept in this browser (localStorage): the Pass refresh token, the Cloud refresh token and the account's
+ * sealed key material, so a reload asks only for the password. The password, masterKey, accountKey,
+ * private keys, vault keys and item contents live only in memory and are dropped on lock.
+ */
+import { useSyncExternalStore } from 'react'
+import * as V from '../crypto/vsp'
+import { argon2 } from '../crypto/kdf'
+import { ApiError, cloud, downloadBlob, PassClient, uploadBlob } from './api'
+import type { Account, RemoteItem, RemoteVault, Session } from './api'
+import type { Attachment, Payload } from './items'
+
+export type Role = RemoteVault['role']
+
+export interface VaultInfo {
+  id: string
+  name: string
+  icon: string
+  role: Role
+  key: Uint8Array
+  canEdit: boolean
+  canRename: boolean
+  isOwner: boolean
+}
+
+export interface Item {
+  id: string
+  vaultId: string
+  version: number
+  updatedAt: string
+  payload: Payload
+}
+
+export interface NewFile { id: string; name: string; mime: string; data: Uint8Array }
+
+export type Phase =
+  | { name: 'signIn' }
+  | { name: 'verify'; email: string }
+  | { name: 'recoveryKit'; recoveryKey: string }
+  | { name: 'unlock'; mode: Account['unlock_mode']; previous: boolean }
+  | { name: 'unlocked' }
+
+interface Saved { email: string; refreshToken: string; cloudRefresh?: string; account: Account }
+
+const SAVED_KEY = 'vsp.web.session'
+const SELECTED_KEY = 'vsp.web.selectedVault'
+export const AUTO_LOCK_KEY = 'vsp.web.autoLock'
+
+function load<T>(key: string): T | null {
+  try { const s = localStorage.getItem(key); return s ? JSON.parse(s) as T : null } catch { return null }
+}
+function store(key: string, value: unknown) {
+  try { if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)) } catch { /* private mode */ }
+}
+
+export class Failure extends Error {}
+
+class PassStore {
+  phase: Phase = { name: 'signIn' }
+  email = ''
+  account: Account | null = null
+  vaults: VaultInfo[] = []
+  items: Item[] = []
+  selectedVault: string | null = load<string>(SELECTED_KEY)
+  syncing = false
+  syncError: string | null = null
+  fingerprint = ''
+
+  private api = new PassClient()
+  private accountKey: Uint8Array | null = null
+  private privateKeys: V.PrivateKeys | null = null
+  private remoteVaults = new Map<string, RemoteVault>()
+  private remoteItems = new Map<string, RemoteItem>()
+  private revision = 0
+  private pending: {
+    password?: string
+    cloudAccess?: string
+    signUp?: V.NewAccount
+    session?: Session
+  } = {}
+  private cloudRefresh: string | null = null
+  private listeners = new Set<() => void>()
+  private version = 0
+
+  constructor() {
+    this.api.onTokens = (refresh) => this.persist({ refreshToken: refresh })
+    this.api.onSignedOut = () => this.forget()
+    const saved = load<Saved>(SAVED_KEY)
+    if (saved?.account && saved.refreshToken) {
+      this.email = saved.email
+      this.account = saved.account
+      this.cloudRefresh = saved.cloudRefresh ?? null
+      this.api.refreshToken = saved.refreshToken
+      this.phase = { name: 'unlock', mode: saved.account.unlock_mode, previous: false }
+    }
+  }
+
+  // ─── Subscription ──────────────────────────────────────────────────────────
+
+  subscribe = (fn: () => void) => { this.listeners.add(fn); return () => this.listeners.delete(fn) }
+  getVersion = () => this.version
+  private changed() { this.version++; this.listeners.forEach((fn) => fn()) }
+
+  private persist(patch: Partial<Saved>) {
+    const current = load<Saved>(SAVED_KEY)
+    const next = { ...(current ?? {}), ...patch } as Saved
+    if (next.account && next.refreshToken) store(SAVED_KEY, next)
+  }
+
+  // ─── Sign in ───────────────────────────────────────────────────────────────
+
+  async signIn(email: string, password: string) {
+    await cloud.login(email.trim(), password)
+    this.pending = { password }
+    this.email = email.trim()
+    this.phase = { name: 'verify', email: this.email }
+    this.changed()
+  }
+
+  async createCloudAccount(email: string, password: string) {
+    await cloud.register(email.trim(), password)
+    this.pending = { password }
+    this.email = email.trim()
+    this.phase = { name: 'verify', email: this.email }
+    this.changed()
+  }
+
+  async resendCode() {
+    if (this.pending.password) await cloud.login(this.email, this.pending.password)
+  }
+
+  backToSignIn() {
+    this.pending = {}
+    this.phase = { name: 'signIn' }
+    this.changed()
+  }
+
+  async verify(code: string) {
+    const password = this.pending.password
+    if (!password) return this.backToSignIn()
+    const tokens = await cloud.verify(this.email, password, code.replace(/\s/g, ''))
+    this.cloudRefresh = tokens.refreshToken
+    const result = await this.api.signIn(tokens.accessToken)
+    this.email = result.email
+    if (!result.session) {
+      const created = await V.createAccount(password, argon2)
+      this.pending = { password, signUp: created, cloudAccess: tokens.accessToken }
+      this.phase = { name: 'recoveryKit', recoveryKey: V.recoveryKeyToText(created.recoveryKey) }
+      return this.changed()
+    }
+    this.adopt(result.session)
+    if (result.session.account.unlock_mode === 'second_password') {
+      this.phase = { name: 'unlock', mode: 'second_password', previous: false }
+      this.pending = {}
+      return this.changed()
+    }
+    try {
+      await this.openAccount(password)
+    } catch {
+      // The account password was reset by email since the vault was last sealed with it
+      this.phase = { name: 'unlock', mode: 'account', previous: true }
+      this.pending = {}
+      return this.changed()
+    }
+    this.pending = {}
+    await this.ready()
+  }
+
+  async finishSignUp() {
+    const { signUp, cloudAccess } = this.pending
+    if (!signUp || !cloudAccess) return this.backToSignIn()
+    let access = cloudAccess
+    if (this.cloudRefresh) {
+      try {
+        const t = await cloud.refresh(this.cloudRefresh)
+        this.cloudRefresh = t.refreshToken
+        access = t.accessToken
+      } catch { /* the original token may still be valid */ }
+    }
+    const session = await this.api.setup(access, signUp.registration)
+    this.adopt(session)
+    this.accountKey = signUp.accountKey
+    this.privateKeys = signUp.privateKeys
+    this.fingerprint = V.fingerprint(V.publicKeysOf(signUp.privateKeys))
+    this.pending = {}
+    await this.ready()
+  }
+
+  private adopt(session: Session) {
+    this.account = session.account
+    this.api.adopt(session)
+    store(SAVED_KEY, {
+      email: session.account.email, refreshToken: session.refresh_token,
+      cloudRefresh: this.cloudRefresh ?? undefined, account: session.account,
+    } satisfies Saved)
+  }
+
+  private async masterKey(password: string, account = this.account!) {
+    return argon2(V.normalizePassword(password), V.unb64(account.salt), account.kdf)
+  }
+
+  private async openAccount(password: string) {
+    const account = this.account!
+    const master = await this.masterKey(password)
+    const accountKey = await V.open(V.deriveEncKey(master), account.account_key_password, V.AAD.accountKeyPassword)
+    const json = await V.decryptJSON<V.KeysJSON>(accountKey, account.private_keys, V.AAD.privateKeys)
+    this.accountKey = accountKey
+    this.privateKeys = V.keysFromJSON(json)
+    this.fingerprint = V.fingerprint(V.publicKeysOf(this.privateKeys))
+  }
+
+  /** Unlock screen: the password `unlock_mode` names. */
+  async unlock(password: string) {
+    try {
+      await this.openAccount(password)
+    } catch {
+      throw new Failure(this.account?.unlock_mode === 'second_password'
+        ? 'That second password isn’t right.'
+        : 'That password doesn’t open this vault.')
+    }
+    await this.ready()
+  }
+
+  private async ready() {
+    this.phase = { name: 'unlocked' }
+    this.changed()
+    await this.sync()
+    if (!this.syncError && this.vaults.length === 0) {
+      try { await this.createVault('Personal', 'personal') } catch { /* shown on next sync */ }
+    }
+  }
+
+  lock() {
+    this.accountKey = null
+    this.privateKeys = null
+    this.vaults = []
+    this.items = []
+    this.remoteItems.clear()
+    this.remoteVaults.clear()
+    this.revision = 0
+    this.pending = {}
+    if (this.account) this.phase = { name: 'unlock', mode: this.account.unlock_mode, previous: false }
+    this.changed()
+  }
+
+  async signOut() {
+    try { await this.api.logout() } catch { /* signed out locally anyway */ }
+    this.forget()
+  }
+
+  private forget() {
+    store(SAVED_KEY, null)
+    this.lock()
+    this.account = null
+    this.cloudRefresh = null
+    this.api.access = null
+    this.api.refreshToken = null
+    this.phase = { name: 'signIn' }
+    this.changed()
+  }
+
+  /** "Not you?" on the unlock screen. */
+  switchAccount() { void this.signOut() }
+
+  // ─── Sync ──────────────────────────────────────────────────────────────────
+
+  async sync() {
+    if (this.phase.name !== 'unlocked' || this.syncing) return
+    this.syncing = true
+    this.changed()
+    try {
+      const r = await this.api.sync(this.revision)
+      if (r.full) { this.remoteVaults.clear(); this.remoteItems.clear() }
+      for (const v of r.vaults) {
+        if (v.deleted) {
+          this.remoteVaults.delete(v.id)
+          for (const [id, it] of this.remoteItems) if (it.vault_id === v.id) this.remoteItems.delete(id)
+        } else this.remoteVaults.set(v.id, v)
+      }
+      for (const it of r.items) {
+        if (it.deleted) this.remoteItems.delete(it.id)
+        else this.remoteItems.set(it.id, it)
+      }
+      this.revision = r.revision
+      this.syncError = null
+      await this.rebuild()
+    } catch (e) {
+      this.syncError = (e as Error).message
+    } finally {
+      this.syncing = false
+      this.changed()
+    }
+  }
+
+  private async rebuild() {
+    const priv = this.privateKeys, account = this.account
+    if (!priv || !account) return
+    const known = new Map(this.vaults.map((v) => [v.id, v]))
+    const vaults: VaultInfo[] = []
+    for (const rv of this.remoteVaults.values()) {
+      try {
+        const key = known.get(rv.id)?.key ?? await V.unwrapVaultKey(priv, rv.wrapped_key!, rv.id, account.user_id)
+        const meta = rv.metadata ? await V.decryptJSON<{ name?: string; icon?: string }>(key, rv.metadata, V.AAD.vault(rv.id)) : {}
+        vaults.push({
+          id: rv.id, key, role: rv.role, name: meta.name?.trim() || 'Vault', icon: meta.icon ?? '',
+          canEdit: rv.role !== 'viewer', canRename: rv.role === 'owner' || rv.role === 'admin', isOwner: rv.role === 'owner',
+        })
+      } catch { /* a vault we can't open is skipped */ }
+    }
+    vaults.sort((a, b) => Number(b.isOwner) - Number(a.isOwner) || a.name.localeCompare(b.name))
+    const byId = new Map(vaults.map((v) => [v.id, v]))
+    const previous = new Map(this.items.map((i) => [i.id, i]))
+    const items: Item[] = []
+    await Promise.all([...this.remoteItems.values()].map(async (ri) => {
+      const vault = byId.get(ri.vault_id)
+      if (!vault || !ri.data) return
+      const prev = previous.get(ri.id)
+      if (prev && prev.version === ri.version && prev.vaultId === ri.vault_id) { items.push(prev); return }
+      try {
+        const payload = await V.decryptJSON<Payload>(vault.key, ri.data, V.AAD.item(ri.vault_id, ri.id))
+        items.push({ id: ri.id, vaultId: ri.vault_id, version: ri.version, updatedAt: ri.updated_at, payload })
+      } catch { /* skipped */ }
+    }))
+    this.vaults = vaults
+    this.items = items
+    if (this.selectedVault && !byId.has(this.selectedVault)) this.selectVault(null)
+  }
+
+  selectVault(id: string | null) {
+    this.selectedVault = id
+    store(SELECTED_KEY, id)
+    this.changed()
+  }
+
+  get visibleItems() {
+    return this.selectedVault ? this.items.filter((i) => i.vaultId === this.selectedVault) : this.items
+  }
+
+  vault(id: string) { return this.vaults.find((v) => v.id === id) }
+
+  // ─── Vaults ────────────────────────────────────────────────────────────────
+
+  async createVault(name: string, icon = 'vault'): Promise<string> {
+    const priv = this.privateKeys, account = this.account
+    if (!priv || !account) throw new Failure('Unlock first.')
+    const id = V.uuid()
+    const key = V.random(32)
+    const metadata = await V.encryptJSON(key, { name: name.trim() || 'Vault', icon }, V.AAD.vault(id))
+    const wrapped = await V.wrapVaultKey(V.unb64(account.public_keys.xwing), key, id, account.user_id)
+    const rv = await this.api.createVault(id, metadata, wrapped)
+    this.remoteVaults.set(id, { ...rv, metadata, wrapped_key: wrapped, role: 'owner', deleted: false })
+    await this.rebuild()
+    this.changed()
+    return id
+  }
+
+  async updateVault(vault: VaultInfo, name: string, icon: string) {
+    const metadata = await V.encryptJSON(vault.key, { name: name.trim() || 'Vault', icon }, V.AAD.vault(vault.id))
+    await this.api.updateVault(vault.id, metadata)
+    const rv = this.remoteVaults.get(vault.id)
+    if (rv) this.remoteVaults.set(vault.id, { ...rv, metadata })
+    await this.rebuild()
+    this.changed()
+  }
+
+  async deleteVault(vault: VaultInfo) {
+    if (this.vaults.filter((v) => v.isOwner && v.id !== vault.id).length === 0) {
+      throw new Failure('Keep at least one vault of your own. Create another before deleting this one.')
+    }
+    await this.api.deleteVault(vault.id)
+    this.remoteVaults.delete(vault.id)
+    for (const [id, it] of this.remoteItems) if (it.vault_id === vault.id) this.remoteItems.delete(id)
+    if (this.selectedVault === vault.id) this.selectVault(null)
+    await this.rebuild()
+    this.changed()
+  }
+
+  // ─── Items ─────────────────────────────────────────────────────────────────
+
+  private applyItem(remote: RemoteItem, payload: Payload) {
+    this.remoteItems.set(remote.id, remote)
+    const item: Item = { id: remote.id, vaultId: remote.vault_id, version: remote.version, updatedAt: remote.updated_at, payload }
+    this.items = [...this.items.filter((i) => i.id !== remote.id), item]
+    this.changed()
+    return item
+  }
+
+  async save(payload: Payload, existing: Item | null, vaultId: string, newFiles: NewFile[] = [], removed: Attachment[] = []): Promise<Item> {
+    const vault = this.vault(vaultId)
+    if (!vault?.canEdit) throw new Failure('Choose a vault you can edit.')
+    const id = existing?.id ?? V.uuid()
+    const uploaded: Attachment[] = []
+    try {
+      for (const file of newFiles) uploaded.push(await this.upload(file, vaultId, id))
+    } catch (e) {
+      await this.discard(uploaded, vaultId)
+      throw e
+    }
+    let final = payload
+    if (newFiles.length || removed.length) {
+      const kept = (payload.attachments ?? []).filter((a) => !removed.some((r) => r.id === a.id))
+      final = { ...payload, attachments: [...kept, ...uploaded] }
+      if (!final.attachments!.length) delete final.attachments
+    }
+    try {
+      const data = await V.encryptJSON(vault.key, final, V.AAD.item(vaultId, id))
+      const remote = await this.api.putItem(vaultId, id, data, existing?.version ?? 0)
+      const item = this.applyItem({ ...remote, data }, final)
+      await this.discard(removed, vaultId)
+      return item
+    } catch (e) {
+      await this.discard(uploaded, vaultId)
+      if (e instanceof ApiError && e.code === 'version_conflict') {
+        await this.sync()
+        throw new Failure('This item changed on another device. Your edit wasn’t saved; review the latest version and try again.')
+      }
+      throw e
+    }
+  }
+
+  async remove(item: Item) {
+    try {
+      await this.api.deleteItem(item.vaultId, item.id, item.version)
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === 'not_found')) throw e
+    }
+    this.remoteItems.delete(item.id)
+    this.items = this.items.filter((i) => i.id !== item.id)
+    this.changed()
+  }
+
+  async toggleFavorite(item: Item) {
+    return this.save({ ...item.payload, favorite: !item.payload.favorite }, item, item.vaultId)
+  }
+
+  async move(item: Item, toVault: string): Promise<Item> {
+    const target = this.vault(toVault)
+    if (!target?.canEdit) throw new Failure('Choose a vault you can edit.')
+    const newId = V.uuid()
+    const data = await V.encryptJSON(target.key, item.payload, V.AAD.item(toVault, newId))
+    const remote = await this.api.moveItem(item.vaultId, item.id, item.version, toVault, newId, data)
+    this.remoteItems.delete(item.id)
+    this.items = this.items.filter((i) => i.id !== item.id)
+    return this.applyItem({ ...remote, data }, item.payload)
+  }
+
+  // ─── Files ─────────────────────────────────────────────────────────────────
+
+  private async upload(file: NewFile, vaultId: string, itemId: string): Promise<Attachment> {
+    if (file.data.length > V.ATTACHMENT_MAX_BYTES) throw new Failure(`“${file.name}” is over 25 MB.`)
+    const fileKey = V.random(32)
+    const id = V.uuid()
+    const blob = await V.encryptAttachment(fileKey, file.data, id)
+    const slot = await this.api.newAttachment(vaultId, itemId, id, blob.length)
+    await uploadBlob(slot.upload_url, slot.upload_headers, blob)
+    try {
+      await this.api.completeAttachment(vaultId, id)
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === 'upload_missing')) throw e
+      await new Promise((r) => setTimeout(r, 1500))
+      await this.api.completeAttachment(vaultId, id)
+    }
+    return { id, name: file.name, mime: file.mime || 'application/octet-stream', size: file.data.length, key: V.b64(fileKey) }
+  }
+
+  private async discard(files: Attachment[], vaultId: string) {
+    await Promise.all(files.map((f) => this.api.deleteAttachment(vaultId, f.id).catch(() => {})))
+  }
+
+  async openFile(item: Item, file: Attachment): Promise<Blob> {
+    const { download_url } = await this.api.attachmentDownload(item.vaultId, file.id)
+    const blob = await downloadBlob(download_url)
+    const data = await V.decryptAttachment(V.unb64(file.key), blob, file.id)
+    return new Blob([data as BlobPart], { type: file.mime || 'application/octet-stream' })
+  }
+
+  storageUsage() { return this.api.storageUsage() }
+
+  // ─── Passwords and sessions ────────────────────────────────────────────────
+
+  /** True if `password` is the current unlock password (used before exporting). */
+  async checkPassword(password: string): Promise<boolean> {
+    try {
+      const master = await this.masterKey(password)
+      await V.open(V.deriveEncKey(master), this.account!.account_key_password, V.AAD.accountKeyPassword)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private async cloudAccess(): Promise<string> {
+    if (!this.cloudRefresh) throw new Failure('Sign out and sign in again to change your account password here.')
+    const t = await cloud.refresh(this.cloudRefresh)
+    this.cloudRefresh = t.refreshToken
+    this.persist({ cloudRefresh: t.refreshToken })
+    return t.accessToken
+  }
+
+  private async currentAuthKey(password: string) {
+    return V.b64(V.deriveAuthKey(await this.masterKey(password)))
+  }
+
+  private async reseal(password: string, unlockMode: Account['unlock_mode'], currentPassword: string) {
+    const current = await this.currentAuthKey(currentPassword)
+    const creds = await V.newCredentials(password, this.accountKey!, argon2)
+    await this.api.changePassword({ current_auth_key: current, unlock_mode: unlockMode, new: creds })
+    this.account = {
+      ...this.account!, kdf: creds.kdf, salt: creds.salt, account_key_password: creds.account_key_password, unlock_mode: unlockMode,
+    }
+    this.persist({ account: this.account })
+    this.changed()
+  }
+
+  async changeAccountPassword(current: string, next: string) {
+    if (this.account!.unlock_mode === 'account' && !(await this.checkPassword(current))) {
+      throw new Failure('Your current password isn’t right.')
+    }
+    const access = await this.cloudAccess()
+    const t = await cloud.changePassword(access, current, next)
+    this.cloudRefresh = t.refreshToken
+    this.persist({ cloudRefresh: t.refreshToken })
+    if (this.account!.unlock_mode === 'account') await this.reseal(next, 'account', current)
+  }
+
+  async setSecondPassword(accountOrOldSecond: string, second: string) {
+    if (!(await this.checkPassword(accountOrOldSecond))) {
+      throw new Failure(this.account!.unlock_mode === 'account' ? 'Your account password isn’t right.' : 'Your current second password isn’t right.')
+    }
+    await this.reseal(second, 'second_password', accountOrOldSecond)
+  }
+
+  async removeSecondPassword(second: string, accountPassword: string) {
+    if (!(await this.checkPassword(second))) throw new Failure('Your second password isn’t right.')
+    const access = await this.cloudAccess()
+    try {
+      await cloud.verifyPassword(access, accountPassword)
+    } catch {
+      throw new Failure('Your account password isn’t right.')
+    }
+    await this.reseal(accountPassword, 'account', second)
+  }
+
+  sessions() { return this.api.sessions() }
+  endSession(id: string) { return this.api.endSession(id) }
+
+  async deleteAccount(password: string) {
+    if (!(await this.checkPassword(password))) throw new Failure('That password isn’t right.')
+    await this.api.deleteAccount(await this.currentAuthKey(password))
+    this.forget()
+  }
+
+  // ─── Bulk import ───────────────────────────────────────────────────────────
+
+  /** Encrypts and uploads many items, a few at a time. Returns how many failed. */
+  async importItems(vaultId: string, payloads: Payload[], onProgress: (done: number) => void): Promise<number> {
+    const vault = this.vault(vaultId)
+    if (!vault?.canEdit) throw new Failure('Choose a vault you can edit.')
+    let next = 0, done = 0, failed = 0
+    const worker = async () => {
+      while (next < payloads.length) {
+        const payload = payloads[next++]
+        const id = V.uuid()
+        try {
+          const data = await V.encryptJSON(vault.key, payload, V.AAD.item(vaultId, id))
+          const remote = await this.api.putItem(vaultId, id, data, 0)
+          this.remoteItems.set(id, { ...remote, data })
+          this.items.push({ id, vaultId, version: remote.version, updatedAt: remote.updated_at, payload })
+        } catch {
+          failed++
+        }
+        onProgress(++done)
+      }
+    }
+    await Promise.all(Array.from({ length: 6 }, worker))
+    this.items = [...this.items]
+    this.changed()
+    return failed
+  }
+}
+
+export const passStore = new PassStore()
+
+/** Re-renders on every store change. */
+export function useStore() {
+  useSyncExternalStore(passStore.subscribe, passStore.getVersion)
+  return passStore
+}

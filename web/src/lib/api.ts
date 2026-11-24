@@ -1,0 +1,213 @@
+/**
+ * Pass API (FE/spec/api.md) and VaultSpec Cloud sign-in.
+ *
+ * In development Vite proxies /pass and /cloud (vite.config.ts), so the browser never needs CORS.
+ * A deployment can point these at the real hosts with VITE_PASS_API / VITE_CLOUD_API.
+ */
+import type { Envelope, KeysJSON, Kdf, Registration, Signature, WrappedKey } from '../crypto/vsp'
+
+export const PASS_API = import.meta.env.VITE_PASS_API ?? '/pass'
+export const CLOUD_API = import.meta.env.VITE_CLOUD_API ?? '/cloud'
+const DEVICE = 'Web browser'
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string, public headers?: Headers) {
+    super(message)
+  }
+}
+
+export interface Account {
+  user_id: string
+  email: string
+  kdf: Kdf
+  salt: string
+  public_keys: KeysJSON
+  account_key_password: Envelope
+  private_keys: Envelope
+  key_version: number
+  unlock_mode: 'account' | 'second_password'
+}
+
+export interface Session { access_token: string; refresh_token: string; expires_in: number; account: Account }
+export interface CloudTokens { email: string; accessToken: string; refreshToken: string }
+
+export interface RemoteVault {
+  id: string
+  role: 'owner' | 'admin' | 'editor' | 'viewer'
+  metadata: Envelope | null
+  wrapped_key: WrappedKey | null
+  revision: number
+  deleted: boolean
+}
+
+export interface RemoteItem {
+  id: string
+  vault_id: string
+  data: Envelope | null
+  version: number
+  revision: number
+  deleted: boolean
+  updated_at: string
+}
+
+export interface SyncResult { revision: number; full: boolean; vaults: RemoteVault[]; items: RemoteItem[] }
+export interface StorageUsage { used: number; limit: number; max_file_size: number }
+export interface DeviceSession { id: string; device_name: string | null; created_at: string; last_used_at?: string; current: boolean }
+
+const MESSAGES: Record<string, string> = {
+  invalid_credentials: 'That email and password don’t match.',
+  invalid_code: 'That code isn’t right. Check the latest email.',
+  code_expired: 'That code has expired. Send a new one.',
+  too_many_codes: 'Too many codes sent. Wait a few minutes and try again.',
+  rate_limited: 'Too many attempts. Wait a few minutes and try again.',
+}
+
+async function parse(res: Response): Promise<unknown> {
+  if (res.status === 204) return null
+  const text = await res.text()
+  let body: Record<string, unknown> | null = null
+  try { body = text ? JSON.parse(text) : null } catch { /* not JSON */ }
+  if (!res.ok) {
+    const code = (body?.error as string) ?? (res.status >= 500 ? 'server_error' : 'error')
+    const message = MESSAGES[code] ?? (body?.message as string)
+      ?? (res.status >= 500 ? 'The server isn’t reachable right now. Try again shortly.' : `Request failed (${res.status}).`)
+    throw new ApiError(res.status, code, message, res.headers)
+  }
+  return body
+}
+
+async function request(base: string, method: string, path: string, body?: unknown, token?: string) {
+  let res: Response
+  try {
+    res = await fetch(base + path, {
+      method,
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    throw new ApiError(0, 'offline', 'Can’t reach VaultSpec. Check your connection.')
+  }
+  return parse(res)
+}
+
+// ─── Cloud ───────────────────────────────────────────────────────────────────
+
+export const cloud = {
+  login: (email: string, password: string) => request(CLOUD_API, 'POST', '/auth/login', { email, password }),
+  register: (email: string, password: string) => request(CLOUD_API, 'POST', '/auth/register', { email, password }),
+  verify: (email: string, password: string, code: string) =>
+    request(CLOUD_API, 'POST', '/auth/login/verify', { email, password, code }) as Promise<CloudTokens>,
+  refresh: (refreshToken: string) =>
+    request(CLOUD_API, 'POST', '/auth/refresh', { refreshToken }) as Promise<CloudTokens>,
+  changePassword: (access: string, currentPassword: string, newPassword: string) =>
+    request(CLOUD_API, 'POST', '/account/password', { currentPassword, newPassword }, access) as Promise<CloudTokens>,
+  verifyPassword: (access: string, password: string) =>
+    request(CLOUD_API, 'POST', '/account/verify-password', { password }, access),
+}
+
+// ─── Pass ────────────────────────────────────────────────────────────────────
+
+export class PassClient {
+  access: string | null = null
+  refreshToken: string | null = null
+  onTokens: (refresh: string) => void = () => {}
+  onSignedOut: () => void = () => {}
+  private refreshing: Promise<void> | null = null
+
+  adopt(s: { access_token: string; refresh_token: string }) {
+    this.access = s.access_token
+    this.refreshToken = s.refresh_token
+    this.onTokens(s.refresh_token)
+  }
+
+  private async refresh() {
+    if (!this.refreshToken) throw new ApiError(401, 'unauthorized', 'Sign in again.')
+    this.refreshing ??= (async () => {
+      try {
+        const t = await request(PASS_API, 'POST', '/auth/refresh', { refresh_token: this.refreshToken }) as Session
+        this.adopt(t)
+      } finally {
+        this.refreshing = null
+      }
+    })()
+    return this.refreshing
+  }
+
+  async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    if (!this.access) await this.refresh()
+    try {
+      return await request(PASS_API, method, path, body, this.access!) as T
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'unauthorized') throw e
+      try {
+        await this.refresh()
+      } catch (again) {
+        if (again instanceof ApiError && again.status === 401) this.onSignedOut()
+        throw again
+      }
+      return await request(PASS_API, method, path, body, this.access!) as T
+    }
+  }
+
+  signIn = (cloudToken: string) =>
+    request(PASS_API, 'POST', '/auth/cloud', { cloud_token: cloudToken, device_name: DEVICE }) as
+      Promise<{ status: 'signed_in' | 'setup_required'; email: string; session: Session | null }>
+
+  setup = (cloudToken: string, r: Registration) =>
+    request(PASS_API, 'POST', '/auth/setup', { cloud_token: cloudToken, device_name: DEVICE, ...r }) as Promise<Session>
+
+  logout = () => this.call('POST', '/auth/logout')
+  sessions = () => this.call<DeviceSession[]>('GET', '/auth/sessions')
+  endSession = (id: string) => this.call('DELETE', `/auth/sessions/${id}`)
+  changePassword = (body: { current_auth_key: string; unlock_mode: string; new: Record<string, unknown> }) =>
+    this.call('POST', '/auth/password', body)
+  deleteAccount = (authKey: string) => this.call('DELETE', '/auth/account', { auth_key: authKey })
+
+  sync = (since: number) => this.call<SyncResult>('GET', `/sync?since=${since}`)
+  createVault = (id: string, metadata: Envelope, wrapped: WrappedKey) =>
+    this.call<RemoteVault>('POST', '/vaults', { id, metadata, wrapped_key: wrapped })
+  updateVault = (id: string, metadata: Envelope) => this.call<RemoteVault>('PATCH', `/vaults/${id}`, { metadata })
+  deleteVault = (id: string) => this.call('DELETE', `/vaults/${id}`)
+  putItem = (vault: string, item: string, data: Envelope, expectedVersion: number) =>
+    this.call<RemoteItem>('PUT', `/vaults/${vault}/items/${item}`, { data, expected_version: expectedVersion })
+  deleteItem = (vault: string, item: string, expectedVersion: number) =>
+    this.call('DELETE', `/vaults/${vault}/items/${item}?expected_version=${expectedVersion}`)
+  moveItem = (vault: string, item: string, expectedVersion: number, toVault: string, toItem: string, data: Envelope) =>
+    this.call<RemoteItem>('POST', `/vaults/${vault}/items/${item}/move`,
+      { expected_version: expectedVersion, to_vault_id: toVault, to_item_id: toItem, data })
+
+  newAttachment = (vault: string, item: string, id: string, size: number) =>
+    this.call<{ id: string; upload_url: string; upload_headers: Record<string, string> }>(
+      'POST', `/vaults/${vault}/items/${item}/attachments`, { id, size })
+  completeAttachment = (vault: string, id: string) => this.call('POST', `/vaults/${vault}/attachments/${id}/complete`)
+  attachmentDownload = (vault: string, id: string) =>
+    this.call<{ download_url: string; size: number }>('GET', `/vaults/${vault}/attachments/${id}`)
+  deleteAttachment = (vault: string, id: string) => this.call('DELETE', `/vaults/${vault}/attachments/${id}`)
+  storageUsage = () => this.call<StorageUsage>('GET', '/attachments/usage')
+}
+
+export async function uploadBlob(url: string, headers: Record<string, string>, blob: Uint8Array) {
+  let res: Response
+  try {
+    res = await fetch(url, { method: 'PUT', headers, body: blob as BodyInit })
+  } catch {
+    throw new ApiError(0, 'upload_failed', 'The file couldn’t be uploaded. Check your connection.')
+  }
+  if (!res.ok) throw new ApiError(res.status, 'upload_failed', `The file couldn’t be uploaded (${res.status}).`)
+}
+
+export async function downloadBlob(url: string): Promise<Uint8Array> {
+  let res: Response
+  try {
+    res = await fetch(url)
+  } catch {
+    throw new ApiError(0, 'download_failed', 'The file couldn’t be downloaded. Check your connection.')
+  }
+  if (!res.ok) throw new ApiError(res.status, 'download_failed', `The file couldn’t be downloaded (${res.status}).`)
+  return new Uint8Array(await res.arrayBuffer())
+}
+
+export type { Signature }

@@ -1,0 +1,47 @@
+{
+	admin off
+	auto_https off
+	servers {
+		# Railway's edge: keep the visitor's address in X-Forwarded-For when forwarding to Cloud
+		trusted_proxies static 100.64.0.0/10 private_ranges
+	}
+}
+
+:{$PORT:8080} {
+	root * /srv
+	encode zstd gzip
+
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://pass-api.vaultspec.in https://*.t3.storageapi.dev; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		-Server
+	}
+
+	@hashed path /assets/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@html path / /index.html
+	header @html Cache-Control "no-cache"
+
+	# VaultSpec Cloud sign-in, over Railway's private network (Cloud has no CORS support)
+	handle_path /cloud/* {
+		rewrite * /v1{path}
+		reverse_proxy {$CLOUD_UPSTREAM:http://api.railway.internal:8080} {
+			header_up Host api.vaultspec.in
+			header_down -Server
+		}
+	}
+
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -1,0 +1,323 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowDownUp, ChevronDown, Download, FolderCog, KeyRound, Layers, Lock, Menu, Plus, RefreshCw, Search, Settings as SettingsIcon,
+  Sparkles, Star, Timer, Upload,
+} from 'lucide-react'
+import { ALL_TYPES, displayTitle, matches, subtitle, totpsOf, TYPES } from '../lib/items'
+import type { ItemType } from '../lib/items'
+import { useStore } from '../lib/store'
+import type { Item } from '../lib/store'
+import { IconButton, ItemIcon, Logo, TYPE_ICON, useOutside, VaultBadge, vaultIcon } from '../ui/kit'
+import { ItemDetail } from './ItemDetail'
+import { ItemEditor } from './ItemEditor'
+import { NewItemModal, VaultPicker, VaultsModal } from './Vaults'
+import { Generator } from './Generator'
+import { Settings } from './Settings'
+import { ImportPage } from './Import'
+import { ExportPage } from './Export'
+import { Codes } from './Codes'
+
+export type Route = 'vault' | 'codes' | 'generator' | 'settings' | 'import' | 'export'
+type Filter = 'all' | 'favorites' | ItemType
+
+function readRoute(): Route {
+  const r = location.hash.replace(/^#\/?/, '')
+  return (['codes', 'generator', 'settings', 'import', 'export'] as Route[]).includes(r as Route) ? r as Route : 'vault'
+}
+
+export function navigate(route: Route) {
+  location.hash = route === 'vault' ? '' : `/${route}`
+}
+
+type Editing = { item: Item | null; type: ItemType } | null
+
+export function Home() {
+  const store = useStore()
+  const [route, setRoute] = useState<Route>(readRoute)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [query, setQuery] = useState('')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [editing, setEditing] = useState<Editing>(null)
+  const [newItem, setNewItem] = useState(false)
+  const [pickingVault, setPickingVault] = useState(false)
+  const [managing, setManaging] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [sort, setSort] = useState<'name' | 'recent'>(() => (localStorage.getItem('vsp.web.sort') as 'recent') ?? 'name')
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const on = () => { setRoute(readRoute()); setSidebarOpen(false) }
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (t.closest('input, textarea, select, [contenteditable]') || document.querySelector('.scrim')) return
+      if (e.key === '/' && route === 'vault') { e.preventDefault(); searchRef.current?.focus() }
+      if (e.key === 'n' && !e.metaKey && !e.ctrlKey && route === 'vault' && !editing) { e.preventDefault(); setNewItem(true) }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [route, editing])
+
+  // Refresh when the tab comes back into view
+  useEffect(() => {
+    const on = () => { if (document.visibilityState === 'visible') void store.sync() }
+    document.addEventListener('visibilitychange', on)
+    return () => document.removeEventListener('visibilitychange', on)
+  }, [store])
+
+  const inVault = store.visibleItems
+  const visible = useMemo(() => {
+    const list = inVault.filter((i) =>
+      (filter === 'all' || (filter === 'favorites' ? i.payload.favorite : i.payload.type === filter)) && matches(i.payload, query))
+    return sort === 'recent'
+      ? list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      : list.sort((a, b) => displayTitle(a.payload).localeCompare(displayTitle(b.payload), undefined, { sensitivity: 'base' }))
+  }, [inVault, filter, query, sort])
+
+  const selected = store.items.find((i) => i.id === selectedId) ?? null
+  const startNew = (type: ItemType) => { setNewItem(false); setEditing({ item: null, type }); setSelectedId(null) }
+  const go = (r: Route) => { navigate(r); setSidebarOpen(false) }
+
+  const sidebar = (
+    <Sidebar
+      open={sidebarOpen} route={route} filter={filter}
+      onFilter={(f) => { setFilter(f); go('vault') }}
+      onVault={(id) => { store.selectVault(id); setSelectedId(null); go('vault') }}
+      onManage={() => setManaging(true)} onNew={() => setNewItem(true)} onGo={go}
+    />
+  )
+
+  const page = route === 'codes' ? (
+    <Codes onMenu={() => setSidebarOpen(true)} onOpen={(i) => { setEditing(null); setSelectedId(i.id); go('vault') }}
+      onAdd={() => { go('vault'); startNew('one_time_code') }} />
+  ) : route === 'generator' ? <Generator onMenu={() => setSidebarOpen(true)} />
+    : route === 'settings' ? <Settings onMenu={() => setSidebarOpen(true)} onManageVaults={() => setManaging(true)} />
+      : route === 'import' ? <ImportPage onMenu={() => setSidebarOpen(true)} onDone={(vault) => { store.selectVault(vault); go('vault') }} />
+        : route === 'export' ? <ExportPage onMenu={() => setSidebarOpen(true)} />
+          : null
+
+  const detailOpen = !!(editing || selected)
+
+  return (
+    <div className={`shell ${page ? 'no-list' : ''}`} data-view={detailOpen ? 'detail' : 'list'}>
+      {sidebar}
+      {sidebarOpen ? <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)} /> : null}
+      {page ?? <>
+        <section className="pane list-pane" aria-label="Items">
+          <div className="pane-head">
+            <IconButton className="mobile-only" label="Menu" onClick={() => setSidebarOpen(true)}><Menu size={20} /></IconButton>
+            <VaultSwitcher onClick={() => setPickingVault(true)} />
+            <div className="grow" />
+            <SortMenu sort={sort} onSort={(s) => { setSort(s); localStorage.setItem('vsp.web.sort', s) }} />
+            <IconButton label="New item (N)" className="lg primary" onClick={() => setNewItem(true)}><Plus size={20} /></IconButton>
+          </div>
+          <div className="search">
+            <Search size={17} />
+            <input ref={searchRef} className="input" placeholder={filter === 'all' ? 'Search' : `Search ${filterLabel(filter).toLowerCase()}`}
+              value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQuery(''); e.currentTarget.blur() } }}
+              aria-label="Search items" />
+            {!query ? <kbd>/</kbd> : null}
+          </div>
+          {filter !== 'all' ? (
+            <div className="row" style={{ padding: '0 16px 8px', gap: 8 }}>
+              <span className="badge accent">{filterLabel(filter)}</span>
+              <button className="link-btn small" onClick={() => setFilter('all')}>Show all</button>
+            </div>
+          ) : null}
+          <ItemList items={visible} sort={sort} selectedId={editing ? editing.item?.id ?? null : selectedId}
+            onSelect={(i) => { setEditing(null); setSelectedId(i.id) }}
+            empty={inVault.length === 0
+              ? { title: store.selectedVault ? 'This vault is empty' : 'Your vault is empty', text: 'Add a login, card, note or anything else. It’s encrypted in your browser before it’s saved.', action: () => setNewItem(true) }
+              : { title: 'No matches', text: query ? `Nothing matches “${query}”.` : 'Nothing in this category yet.' }} />
+        </section>
+        <section className="pane detail-pane" aria-label="Item">
+          {editing ? (
+            <ItemEditor key={editing.item?.id ?? `new-${editing.type}`} item={editing.item} type={editing.type}
+              onCancel={() => setEditing(null)}
+              onSaved={(saved) => { setEditing(null); setSelectedId(saved.id) }}
+              onDeleted={() => { setEditing(null); setSelectedId(null) }} />
+          ) : selected ? (
+            <ItemDetail key={selected.id} item={selected} onBack={() => setSelectedId(null)}
+              onEdit={() => setEditing({ item: selected, type: selected.payload.type as ItemType })}
+              onMoved={(moved) => { if (store.selectedVault) store.selectVault(moved.vaultId); setSelectedId(moved.id) }} />
+          ) : (
+            <div className="empty" style={{ height: '100%' }}>
+              <Logo size={56} />
+              <h3>{store.items.length ? 'Select an item' : 'Welcome to VaultSpec Pass'}</h3>
+              <p style={{ maxWidth: 340 }}>{store.items.length
+                ? 'Choose something from the list to see it here.'
+                : 'Add your first item, or bring everything over from your current password manager.'}</p>
+              {!store.items.length ? (
+                <div className="row" style={{ justifyContent: 'center', marginTop: 6 }}>
+                  <button className="btn btn-primary" onClick={() => setNewItem(true)}><Plus size={18} />New Item</button>
+                  <button className="btn btn-secondary" onClick={() => go('import')}><Download size={17} />Import</button>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </section>
+      </>}
+      {newItem ? <NewItemModal onPick={startNew} onClose={() => setNewItem(false)} /> : null}
+      {pickingVault ? <VaultPicker onClose={() => setPickingVault(false)} onManage={() => { setPickingVault(false); setManaging(true) }}
+        onPick={(id) => { store.selectVault(id); setSelectedId(null); setPickingVault(false) }} /> : null}
+      {managing ? <VaultsModal onClose={() => setManaging(false)} /> : null}
+    </div>
+  )
+}
+
+function filterLabel(f: Filter) {
+  return f === 'all' ? 'All Items' : f === 'favorites' ? 'Favorites' : TYPES[f].label + (f === 'identity' ? '' : 's')
+}
+
+function SortMenu({ sort, onSort }: { sort: 'name' | 'recent'; onSort: (s: 'name' | 'recent') => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useOutside(ref, () => setOpen(false), open)
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <IconButton label="Sort" onClick={() => setOpen(!open)}><ArrowDownUp size={18} /></IconButton>
+      {open ? (
+        <div className="menu" style={{ right: 0, top: 42 }}>
+          {(['name', 'recent'] as const).map((s) => (
+            <button key={s} onClick={() => { onSort(s); setOpen(false) }} aria-pressed={sort === s}>
+              <span className="grow">{s === 'name' ? 'Name' : 'Recently updated'}</span>
+              {sort === s ? <span style={{ color: 'var(--accent-text)' }}>✓</span> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function VaultSwitcher({ onClick }: { onClick: () => void }) {
+  const store = useStore()
+  const v = store.selectedVault ? store.vault(store.selectedVault) : null
+  return (
+    <button className="vault-switch" onClick={onClick} aria-label={`Vault: ${v?.name ?? 'All Vaults'}. Switch vault`}>
+      <VaultBadge icon={v?.icon} all={!v} size={36} />
+      <span className="name truncate">{v?.name ?? 'All Vaults'}</span>
+      <ChevronDown size={16} className="muted" style={{ flex: 'none' }} />
+    </button>
+  )
+}
+
+function ItemList({ items, sort, selectedId, onSelect, empty }: {
+  items: Item[]; sort: 'name' | 'recent'; selectedId: string | null; onSelect: (i: Item) => void
+  empty: { title: string; text: string; action?: () => void }
+}) {
+  const store = useStore()
+  if (!items.length) {
+    return (
+      <div className="empty" style={{ flex: 1 }}>
+        <span className="disc" style={{ width: 56, height: 56 }}><KeyRound size={24} /></span>
+        <h3>{empty.title}</h3>
+        <p style={{ maxWidth: 280 }}>{empty.text}</p>
+        {empty.action ? <button className="btn btn-primary btn-sm" onClick={empty.action}><Plus size={16} />New Item</button> : null}
+      </div>
+    )
+  }
+  const rows: ({ head: string } | { item: Item })[] = []
+  let last = ''
+  for (const item of items) {
+    if (sort === 'name') {
+      const ch = displayTitle(item.payload)[0]?.toUpperCase() ?? '#'
+      const head = /[A-Z]/.test(ch) ? ch : '#'
+      if (head !== last) { rows.push({ head }); last = head }
+    }
+    rows.push({ item })
+  }
+  const showVault = !store.selectedVault && store.vaults.length > 1
+  return (
+    <div className="list-scroll" role="listbox" aria-label="Items">
+      {rows.map((r) => 'head' in r ? <div key={`h-${r.head}`} className="list-section">{r.head}</div> : (
+        <button key={r.item.id} className="list-row" role="option" aria-selected={r.item.id === selectedId} onClick={() => onSelect(r.item)}>
+          <ItemIcon payload={r.item.payload} size={40} />
+          <span className="grow">
+            <span className="title truncate" style={{ display: 'block' }}>{displayTitle(r.item.payload)}</span>
+            <span className="sub truncate" style={{ display: 'block' }}>
+              {[subtitle(r.item.payload), showVault ? store.vault(r.item.vaultId)?.name : ''].filter(Boolean).join(' · ') || TYPES[r.item.payload.type as ItemType]?.label}
+            </span>
+          </span>
+          {r.item.payload.favorite ? <Star size={15} className="fav" fill="currentColor" /> : null}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo }: {
+  open: boolean; route: Route; filter: Filter; onFilter: (f: Filter) => void; onVault: (id: string | null) => void
+  onManage: () => void; onNew: () => void; onGo: (r: Route) => void
+}) {
+  const store = useStore()
+  const inVault = store.visibleItems
+  const types = ALL_TYPES.filter((t) => inVault.some((i) => i.payload.type === t))
+  const favs = inVault.filter((i) => i.payload.favorite).length
+  const onVaultRoute = route === 'vault'
+  return (
+    <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Navigation">
+      <div className="sidebar-head">
+        <Logo size={30} />
+        <span className="name grow">VaultSpec Pass</span>
+        <IconButton label={store.syncing ? 'Syncing' : 'Sync now'} onClick={() => store.sync()} disabled={store.syncing}>
+          <RefreshCw size={16} style={store.syncing ? { animation: 'spin 0.9s linear infinite' } : undefined} />
+        </IconButton>
+      </div>
+      <div style={{ padding: '6px 14px 4px' }}>
+        <button className="btn btn-primary btn-block" onClick={onNew}><Plus size={18} />New Item</button>
+      </div>
+      {store.syncError ? <p className="error-text" style={{ padding: '8px 18px 0' }}>{store.syncError}</p> : null}
+      <nav className="sidebar-scroll">
+        <div className="side-title"><span>Vaults</span><button onClick={onManage}><FolderCog size={13} style={{ verticalAlign: -2 }} /> Manage</button></div>
+        <button className="side-item" aria-current={onVaultRoute && !store.selectedVault} onClick={() => onVault(null)}>
+          <Layers size={18} />All Vaults<span className="count">{store.items.length}</span>
+        </button>
+        {store.vaults.map((v) => {
+          const Icon = vaultIcon(v.icon)
+          return (
+            <button key={v.id} className="side-item" aria-current={onVaultRoute && store.selectedVault === v.id} onClick={() => onVault(v.id)}>
+              <Icon size={18} /><span className="truncate">{v.name}</span>
+              <span className="count">{store.items.filter((i) => i.vaultId === v.id).length}</span>
+            </button>
+          )
+        })}
+
+        <div className="side-title"><span>Categories</span></div>
+        <button className="side-item" aria-current={onVaultRoute && filter === 'all'} onClick={() => onFilter('all')}>
+          <KeyRound size={18} />All Items<span className="count">{inVault.length}</span>
+        </button>
+        <button className="side-item" aria-current={onVaultRoute && filter === 'favorites'} onClick={() => onFilter('favorites')}>
+          <Star size={18} />Favorites<span className="count">{favs}</span>
+        </button>
+        {types.map((t) => {
+          const Icon = TYPE_ICON[t].icon
+          return (
+            <button key={t} className="side-item" aria-current={onVaultRoute && filter === t} onClick={() => onFilter(t)}>
+              <Icon size={18} /><span className="truncate">{TYPES[t].label}</span>
+              <span className="count">{inVault.filter((i) => i.payload.type === t).length}</span>
+            </button>
+          )
+        })}
+
+        <div className="side-title"><span>Tools</span></div>
+        <button className="side-item" aria-current={route === 'codes'} onClick={() => onGo('codes')}>
+          <Timer size={18} />One-Time Codes<span className="count">{inVault.filter((i) => totpsOf(i.payload).length).length || ''}</span>
+        </button>
+        <button className="side-item" aria-current={route === 'generator'} onClick={() => onGo('generator')}><Sparkles size={18} />Password Generator</button>
+        <button className="side-item" aria-current={route === 'import'} onClick={() => onGo('import')}><Download size={18} />Import</button>
+        <button className="side-item" aria-current={route === 'export'} onClick={() => onGo('export')}><Upload size={18} />Export</button>
+      </nav>
+      <div className="side-foot">
+        <span className="avatar">{store.email[0]?.toUpperCase()}</span>
+        <span className="grow truncate small" title={store.email}>{store.email}</span>
+        <IconButton label="Settings" className={route === 'settings' ? 'on' : ''} onClick={() => onGo('settings')}><SettingsIcon size={18} /></IconButton>
+        <IconButton label="Lock" onClick={() => store.lock()}><Lock size={18} /></IconButton>
+      </div>
+    </aside>
+  )
+}

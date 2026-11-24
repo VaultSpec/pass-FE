@@ -1,0 +1,161 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { ArrowLeft, Download, ShieldCheck } from 'lucide-react'
+import { passStore, useStore } from '../lib/store'
+import { Button, ErrorText, Field, Logo, PasswordInput, useCopy } from '../ui/kit'
+
+function useAction() {
+  const [working, setWorking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const run = async (fn: () => Promise<unknown>) => {
+    setWorking(true); setError(null)
+    try { await fn() } catch (e) { setError((e as Error).message) } finally { setWorking(false) }
+  }
+  return { working, error, setError, run }
+}
+
+function AuthFrame({ title, subtitle, children, foot }: { title: string; subtitle?: React.ReactNode; children: React.ReactNode; foot?: React.ReactNode }) {
+  return (
+    <main className="auth">
+      <div className="auth-card">
+        <div className="auth-head">
+          <Logo size={64} />
+          <div className="stack" style={{ gap: 6, alignItems: 'center' }}>
+            <h1>{title}</h1>
+            {subtitle ? <p>{subtitle}</p> : null}
+          </div>
+        </div>
+        {children}
+        {foot ? <div className="auth-foot">{foot}</div> : null}
+      </div>
+    </main>
+  )
+}
+
+export function SignIn() {
+  const [creating, setCreating] = useState(false)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const { working, error, setError, run } = useAction()
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (creating && password.length < 10) return setError('Use at least 10 characters.')
+    void run(() => creating ? passStore.createCloudAccount(email, password) : passStore.signIn(email, password))
+  }
+  return (
+    <AuthFrame
+      title={creating ? 'Create your account' : 'Sign in to VaultSpec Pass'}
+      subtitle={creating ? 'One VaultSpec account for Pass and Authenticator.' : 'Use your VaultSpec account, the same one as VaultSpec Authenticator.'}
+      foot={creating
+        ? <>Already have an account? <button className="link-btn" onClick={() => { setCreating(false); setError(null) }}>Sign in</button></>
+        : <>New to VaultSpec? <button className="link-btn" onClick={() => { setCreating(true); setError(null) }}>Create an account</button></>}
+    >
+      <form className="stack" style={{ gap: 16 }} onSubmit={submit}>
+        <Field label="Email">
+          <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoFocus required />
+        </Field>
+        <Field label="Password" hint={creating ? 'At least 10 characters. Your vault is encrypted with it, so pick one you’ll remember.' : undefined}>
+          <PasswordInput value={password} onChange={setPassword} autoComplete={creating ? 'new-password' : 'current-password'} mono={false} />
+        </Field>
+        <ErrorText>{error}</ErrorText>
+        <Button size="lg" block working={working} disabled={!email || !password}>{creating ? 'Create Account' : 'Continue'}</Button>
+      </form>
+    </AuthFrame>
+  )
+}
+
+export function VerifyCode({ email }: { email: string }) {
+  const [digits, setDigits] = useState<string[]>(Array(6).fill(''))
+  const refs = useRef<(HTMLInputElement | null)[]>([])
+  const { working, error, run } = useAction()
+  const [sent, setSent] = useState(false)
+  const code = digits.join('')
+
+  useEffect(() => { if (code.length === 6 && !working) void run(() => passStore.verify(code)) }, [code]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const put = (i: number, raw: string) => {
+    const chars = raw.replace(/\D/g, '').split('')
+    if (!chars.length) { setDigits((d) => d.map((x, j) => (j === i ? '' : x))); return }
+    setDigits((d) => {
+      const next = [...d]
+      chars.slice(0, 6 - i).forEach((c, k) => { next[i + k] = c })
+      return next
+    })
+    refs.current[Math.min(i + chars.length, 5)]?.focus()
+  }
+
+  return (
+    <AuthFrame title="Check your email" subtitle={<>We sent a 6-digit code to <b style={{ color: 'var(--text)' }}>{email}</b>.</>}
+      foot={<button className="link-btn" onClick={() => passStore.backToSignIn()}><ArrowLeft size={14} style={{ verticalAlign: -2 }} /> Use a different account</button>}>
+      <form className="stack" style={{ gap: 18 }} onSubmit={(e) => { e.preventDefault(); if (code.length === 6) void run(() => passStore.verify(code)) }}>
+        <div className="code-inputs" onPaste={(e) => { e.preventDefault(); put(0, e.clipboardData.getData('text')) }}>
+          {digits.map((d, i) => (
+            <input key={i} ref={(el) => { refs.current[i] = el }} value={d} inputMode="numeric" autoComplete={i === 0 ? 'one-time-code' : 'off'}
+              aria-label={`Digit ${i + 1}`} autoFocus={i === 0} maxLength={6}
+              onChange={(e) => put(i, e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Backspace' && !d && i > 0) { refs.current[i - 1]?.focus(); setDigits((x) => x.map((v, j) => (j === i - 1 ? '' : v))) } }} />
+          ))}
+        </div>
+        <ErrorText>{error}</ErrorText>
+        <Button size="lg" block working={working} disabled={code.length !== 6}>Verify</Button>
+        <p className="hint" style={{ textAlign: 'center' }}>
+          {sent ? 'A new code is on its way.' : <>Didn’t get it? <button type="button" className="link-btn" onClick={() => run(async () => { await passStore.resendCode(); setSent(true) })}>Send a new code</button></>}
+        </p>
+      </form>
+    </AuthFrame>
+  )
+}
+
+export function RecoveryKit({ recoveryKey }: { recoveryKey: string }) {
+  const [saved, setSaved] = useState(false)
+  const { working, error, run } = useAction()
+  const copy = useCopy()
+  const download = () => {
+    const text = `VaultSpec Pass recovery kit\n\nAccount: ${passStore.email}\nRecovery key: ${recoveryKey}\n\nKeep this somewhere safe and offline. With it you can get back into your vault if you forget your password.\n`
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
+    a.download = 'VaultSpec Pass Recovery Kit.txt'
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+  return (
+    <AuthFrame title="Save your recovery key" subtitle="If you forget your password, this key is the only way back into your vault. We can’t reset it for you.">
+      <div className="recovery-key" aria-label="Recovery key">{recoveryKey}</div>
+      <div className="row" style={{ justifyContent: 'center' }}>
+        <Button variant="secondary" size="sm" onClick={() => copy(recoveryKey, 'Recovery key copied')}>Copy</Button>
+        <Button variant="secondary" size="sm" onClick={download}><Download size={15} />Download</Button>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
+        <span>I’ve saved my recovery key somewhere safe.</span>
+      </label>
+      <ErrorText>{error}</ErrorText>
+      <Button size="lg" block disabled={!saved} working={working} onClick={() => run(() => passStore.finishSignUp())}>
+        <ShieldCheck size={18} />Create My Vault
+      </Button>
+    </AuthFrame>
+  )
+}
+
+export function Unlock({ mode, previous }: { mode: 'account' | 'second_password'; previous: boolean }) {
+  const store = useStore()
+  const [password, setPassword] = useState('')
+  const { working, error, run } = useAction()
+  return (
+    <AuthFrame
+      title="Unlock your vault"
+      subtitle={previous
+        ? 'Your account password changed since this vault was last opened. Enter your previous account password.'
+        : mode === 'second_password' ? <>Enter your second password for <b style={{ color: 'var(--text)' }}>{store.email}</b>.</> : <>Enter the password for <b style={{ color: 'var(--text)' }}>{store.email}</b>.</>}
+      foot={<>Not you? <button className="link-btn" onClick={() => store.switchAccount()}>Sign out</button></>}
+    >
+      <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); void run(() => passStore.unlock(password)) }}>
+        <Field label={mode === 'second_password' ? 'Second password' : previous ? 'Previous account password' : 'Password'}>
+          <PasswordInput value={password} onChange={setPassword} autoFocus mono={false} />
+        </Field>
+        <ErrorText>{error}</ErrorText>
+        <Button size="lg" block working={working} disabled={!password}>{working ? 'Unlocking…' : 'Unlock'}</Button>
+      </form>
+    </AuthFrame>
+  )
+}
