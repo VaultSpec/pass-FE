@@ -43,7 +43,7 @@ export function ItemDetail({ item, onBack, onEdit, onMoved }: { item: Item; onBa
       </div>
       <article className="detail">
         <header className="detail-hero">
-          <ItemIcon payload={p} size={36} />
+          <ItemIcon payload={p} size={44} />
           <div className="grow">
             <h1>{displayTitle(p)}</h1>
             <div className="meta">
