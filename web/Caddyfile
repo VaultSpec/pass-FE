@@ -24,7 +24,7 @@
 
 	@hashed path /assets/*
 	header @hashed Cache-Control "public, max-age=31536000, immutable"
-	@html path / /index.html
+	@html path / /index.html /app/ /app/index.html
 	header @html Cache-Control "no-cache"
 
 	# VaultSpec Cloud sign-in, over Railway's private network (Cloud has no CORS support)
@@ -38,6 +38,13 @@
 
 	handle /healthz {
 		respond "ok" 200
+	}
+
+	# The web app lives at /app/; the landing page at /
+	redir /app /app/ 308
+	handle /app/* {
+		try_files {path} /app/index.html
+		file_server
 	}
 
 	handle {

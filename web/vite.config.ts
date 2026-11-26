@@ -21,6 +21,8 @@ export default defineConfig({
       '/cloud': { target: CLOUD, changeOrigin: true, rewrite: (p) => p.replace(/^\/cloud/, '/v1') },
     },
   },
+  // Two pages: the landing page at / and the web app at /app/
+  build: { rollupOptions: { input: { landing: 'index.html', app: 'app/index.html' } } },
   worker: { format: 'es' },
   test: { environment: 'node' },
 })

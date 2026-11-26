@@ -1,17 +1,694 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#0B0B0C" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#F2F2F4" media="(prefers-color-scheme: light)" />
-    <meta name="referrer" content="no-referrer" />
-    <link rel="icon" href="/logo.svg" type="image/svg+xml" />
-    <title>VaultSpec Pass</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0B0B0C" />
+  <title>VaultSpec Pass: the password manager built for what comes next</title>
+  <meta name="description" content="End-to-end encrypted passwords, passkeys and two-factor codes, synced across iPhone, Android and the web. Zero-knowledge by design, with post-quantum key exchange." />
+  <meta property="og:title" content="VaultSpec Pass" />
+  <meta property="og:description" content="Passwords, passkeys and two-factor codes in one end-to-end encrypted vault." />
+  <meta property="og:image" content="https://vaultspec.me/landing/screenshots/vault-dark.webp" />
+  <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+  <link rel="preload" as="image" href="/landing/screenshots/vault-dark.webp" fetchpriority="high" />
+  <style>
+    :root {
+      --bg: #08080a;
+      --bg-2: #0e0e11;
+      --surface: #141417;
+      --raised: #1b1b1f;
+      --line: rgba(255, 255, 255, 0.08);
+      --line-strong: rgba(255, 255, 255, 0.14);
+      --text: #f5f5f7;
+      --muted: #a1a1aa;
+      --faint: #6b6b73;
+      --ember: #ff5a36;
+      --magenta: #ff2e7e;
+      --accent-text: #ff7a59;
+      --gradient: linear-gradient(100deg, #ff5a36 0%, #ff2e7e 100%);
+      --font: "Inter var", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, Roboto, sans-serif;
+      --mono: ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Code", Menlo, Consolas, monospace;
+      --max: 1180px;
+      --gutter: clamp(16px, 4vw, 32px);
+      color-scheme: dark;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.6 var(--font);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    main { overflow-x: clip; }
+    img { display: block; max-width: 100%; height: auto; }
+    a { color: inherit; text-decoration: none; }
+    :focus-visible { outline: 2px solid var(--ember); outline-offset: 3px; border-radius: 6px; }
+
+    .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text);
+    }
+    .grad-text { background: var(--gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    h1, h2, h3 { margin: 0; letter-spacing: -0.025em; line-height: 1.08; text-wrap: balance; }
+    p { margin: 0; text-wrap: pretty; }
+    .lead { color: var(--muted); font-size: clamp(17px, 1.6vw, 20px); line-height: 1.55; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      height: 48px; padding: 0 22px; border-radius: 999px; font-weight: 600; font-size: 15px;
+      transition: transform .2s ease, box-shadow .2s ease, background-color .2s ease, border-color .2s ease;
+      white-space: nowrap;
+    }
+    .btn-primary { background: var(--gradient); color: #fff; box-shadow: 0 8px 28px -8px rgba(255, 70, 90, .6), inset 0 1px 0 rgba(255,255,255,.22); }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 14px 36px -10px rgba(255, 70, 90, .75), inset 0 1px 0 rgba(255,255,255,.22); }
+    .btn-ghost { border: 1px solid var(--line-strong); background: rgba(255,255,255,.03); }
+    .btn-ghost:hover { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.22); }
+    .btn svg { width: 17px; height: 17px; }
+
+    /* Nav */
+    .nav {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(8, 8, 10, .72);
+      -webkit-backdrop-filter: saturate(160%) blur(16px); backdrop-filter: saturate(160%) blur(16px);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
+    .brand img { width: 30px; height: 30px; }
+    .nav-links { display: flex; gap: 26px; margin-left: 12px; font-size: 14px; color: var(--muted); }
+    .nav-links a:hover { color: var(--text); }
+    .nav-cta { margin-left: auto; display: flex; gap: 10px; }
+    .nav .btn { height: 38px; padding: 0 16px; font-size: 14px; }
+    @media (max-width: 860px) { .nav-links { display: none; } }
+    @media (max-width: 480px) { .nav .btn-ghost { display: none; } }
+
+    /* Hero */
+    .hero { position: relative; padding: clamp(48px, 7vw, 80px) 0 0; isolation: isolate; }
+    .hero::before {
+      content: ""; position: absolute; inset: -20% -10% auto; height: 900px; z-index: -1;
+      background:
+        radial-gradient(40% 50% at 50% 30%, rgba(255, 70, 80, .22), transparent 70%),
+        radial-gradient(30% 40% at 20% 10%, rgba(255, 90, 54, .14), transparent 70%),
+        radial-gradient(30% 40% at 80% 15%, rgba(255, 46, 126, .14), transparent 70%);
+      pointer-events: none;
+    }
+    .hero::after {
+      content: ""; position: absolute; inset: 0 0 auto; height: 760px; z-index: -1; pointer-events: none;
+      background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+      background-size: 56px 56px;
+      -webkit-mask-image: radial-gradient(60% 60% at 50% 20%, #000 20%, transparent 75%);
+      mask-image: radial-gradient(60% 60% at 50% 20%, #000 20%, transparent 75%);
+      opacity: .5;
+    }
+    .hero-copy { text-align: center; max-width: 860px; margin: 0 auto; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; margin-bottom: 28px;
+      border: 1px solid var(--line-strong); border-radius: 999px; background: rgba(255,255,255,.03);
+      font-size: 13.5px; color: var(--muted);
+    }
+    .pill b { padding: 3px 10px; border-radius: 999px; background: var(--gradient); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+    .hero h1 { font-size: clamp(42px, 7.2vw, 84px); font-weight: 800; letter-spacing: -0.04em; }
+    .hero .lead { margin: 24px auto 0; max-width: 640px; }
+    .hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 36px; }
+    .hero-note { margin-top: 18px; font-size: 13.5px; color: var(--faint); }
+
+    .shot-stage { position: relative; margin: clamp(44px, 5.5vw, 64px) auto 0; max-width: 1120px; }
+    .shot-stage::before {
+      content: ""; position: absolute; inset: 8% 6% -4%; z-index: -1; filter: blur(70px);
+      background: var(--gradient); opacity: .28; border-radius: 40px;
+    }
+    .window {
+      border-radius: 16px; overflow: hidden; background: var(--surface);
+      border: 1px solid var(--line-strong);
+      box-shadow: 0 40px 120px -30px rgba(0,0,0,.9), 0 0 0 1px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
+    }
+    .window-bar {
+      display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px;
+      background: #121215; border-bottom: 1px solid var(--line);
+    }
+    .window-bar i { width: 11px; height: 11px; border-radius: 50%; background: #2c2c31; }
+    .window-bar .url {
+      margin: 0 auto; display: flex; align-items: center; gap: 6px; padding: 4px 14px; border-radius: 8px;
+      background: #1b1b1f; color: var(--muted); font-size: 12.5px;
+    }
+    .window-bar .url svg { width: 12px; height: 12px; color: #34d399; }
+    .window-bar .spacer { width: 49px; }
+    .hero-phone {
+      position: absolute; right: -2%; bottom: -8%; width: clamp(150px, 20%, 230px);
+      border-radius: 34px; padding: 8px; background: #0d0d10; border: 1px solid var(--line-strong);
+      box-shadow: 0 30px 80px -20px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.08);
+    }
+    .hero-phone img { border-radius: 27px; }
+    @media (max-width: 720px) {
+      .window-bar .url { display: none; }
+      /* On a phone, the phone screenshot reads better than a shrunken desktop one */
+      .shot-stage > .window { display: none; }
+      .hero-phone { position: static; width: min(300px, 78vw); margin: 0 auto; }
+      .pill { font-size: 12.5px; }
+    }
+
+    /* Proof strip */
+    .proof { padding: clamp(88px, 11vw, 128px) 0 0; }
+    .proof-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 20px;
+      background: linear-gradient(180deg, rgba(255,255,255,.025), transparent);
+    }
+    .proof-item { padding: 26px 26px 24px; border-left: 1px solid var(--line); }
+    .proof-item:first-child { border-left: 0; }
+    .proof-item strong { display: block; font-size: 15px; font-weight: 650; margin-bottom: 4px; }
+    .proof-item span { font-size: 14px; color: var(--muted); line-height: 1.5; }
+    .proof-item code { font-family: var(--mono); font-size: 12.5px; color: var(--accent-text); }
+    @media (max-width: 900px) {
+      .proof-grid { grid-template-columns: 1fr 1fr; }
+      .proof-item:nth-child(3) { border-left: 0; }
+      .proof-item:nth-child(n+3) { border-top: 1px solid var(--line); }
+    }
+    @media (max-width: 520px) {
+      .proof-grid { grid-template-columns: 1fr; }
+      .proof-item { border-left: 0; }
+      .proof-item + .proof-item { border-top: 1px solid var(--line); }
+    }
+
+    /* Sections */
+    section { scroll-margin-top: 80px; }
+    .section { padding: clamp(96px, 12vw, 148px) 0 0; }
+    .section-head { max-width: 720px; margin-bottom: clamp(40px, 5vw, 60px); }
+    .section-head.center { margin-left: auto; margin-right: auto; text-align: center; }
+    .section-head h2 { font-size: clamp(32px, 4.6vw, 52px); font-weight: 750; margin: 14px 0 18px; }
+
+    /* Bento */
+    .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+    .card {
+      position: relative; overflow: hidden; border-radius: 24px; background: var(--surface);
+      border: 1px solid var(--line); display: flex; flex-direction: column;
+      transition: border-color .25s ease, transform .25s ease;
+    }
+    .card:hover { border-color: var(--line-strong); }
+    .card-copy { padding: 30px 30px 0; }
+    .card-copy h3 { font-size: 22px; font-weight: 700; margin: 14px 0 8px; letter-spacing: -0.02em; }
+    .card-copy p { color: var(--muted); font-size: 15px; }
+    .icon {
+      width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+      background: linear-gradient(135deg, rgba(255,90,54,.18), rgba(255,46,126,.18));
+      border: 1px solid rgba(255, 90, 80, .28); color: #ff8a6a;
+    }
+    .icon svg { width: 20px; height: 20px; }
+    .card-media { margin-top: auto; padding: 28px 0 0 30px; }
+    .card-media img {
+      border-radius: 14px 0 0 0; border: 1px solid var(--line-strong); border-right: 0; border-bottom: 0;
+      box-shadow: 0 -10px 40px -10px rgba(0,0,0,.7);
+    }
+    .card-media.full { padding: 28px 30px 0; }
+    .card-media.full img { border-radius: 14px 14px 0 0; border-right: 1px solid var(--line-strong); }
+    .c-codes { grid-column: 1 / span 4; grid-row: span 2; }
+    .c-passkeys, .c-import { grid-column: span 2; }
+    .c-gen, .c-types { grid-column: span 3; }
+    @media (max-width: 960px) {
+      .bento { grid-template-columns: 1fr 1fr; }
+      .c-codes { grid-column: span 2; grid-row: auto; }
+      .c-passkeys, .c-import { grid-column: span 1; }
+      .c-gen, .c-types { grid-column: span 2; }
+    }
+    @media (max-width: 640px) {
+      .bento { grid-template-columns: 1fr; }
+      .bento > * { grid-column: auto !important; }
+    }
+
+    /* Passkey card illustration */
+    .passkey-demo { margin: 24px 30px 30px; padding: 18px; border-radius: 18px; background: var(--raised); border: 1px solid var(--line); }
+    .pk-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+    .pk-row + .pk-row { border-top: 1px solid var(--line); }
+    .pk-row .key { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: rgba(255,90,54,.14); color: #ff8a6a; flex: none; }
+    .pk-row .key svg { width: 17px; height: 17px; }
+    .pk-row b { display: block; font-size: 14px; font-weight: 600; }
+    .pk-row small { color: var(--faint); font-size: 12.5px; }
+    .pk-row .ok { margin-left: auto; color: #34d399; font-size: 12px; font-weight: 600; }
+
+    /* Import logos as text chips */
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 24px 30px 30px; margin-top: auto; }
+    .chip { padding: 7px 13px; border-radius: 999px; font-size: 13.5px; color: var(--muted); background: var(--raised); border: 1px solid var(--line); }
+    .chip.more { color: var(--accent-text); border-color: rgba(255,90,80,.3); background: rgba(255,90,54,.08); }
+
+    /* Item types */
+    .types { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 26px 30px 30px; margin-top: auto; }
+    .type { display: flex; align-items: center; gap: 10px; padding: 11px 13px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); font-size: 14px; }
+    .type svg { width: 16px; height: 16px; color: #ff8a6a; flex: none; }
+
+
+    /* Security */
+    .security { position: relative; }
+    .sec-grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: clamp(32px, 6vw, 80px); align-items: center; }
+    @media (max-width: 900px) { .sec-grid { grid-template-columns: 1fr; } }
+    .steps { list-style: none; margin: 36px 0 0; padding: 0; display: grid; gap: 14px; }
+    .step { display: grid; grid-template-columns: 36px 1fr; gap: 16px; padding: 18px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); }
+    .step .n { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; background: var(--gradient); color: #fff; }
+    .step b { display: block; font-size: 16px; margin-bottom: 3px; }
+    .step span { color: var(--muted); font-size: 14.5px; }
+
+    .cipher {
+      border-radius: 24px; border: 1px solid var(--line-strong); background: #0c0c0f; overflow: hidden;
+      box-shadow: 0 40px 100px -40px rgba(255, 60, 90, .35);
+      font-family: var(--mono); font-size: 13px;
+    }
+    .cipher-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); color: var(--muted); font-family: var(--font); font-size: 13px; }
+    .cipher-head .tag { padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+    .tag.you { background: rgba(52, 211, 153, .12); color: #34d399; }
+    .tag.server { background: rgba(255,255,255,.06); color: var(--muted); }
+    .cipher pre { margin: 0; padding: 18px; white-space: pre-wrap; word-break: break-all; line-height: 1.7; }
+    .k { color: #ff8a6a; } .s { color: #a7f3d0; } .d { color: var(--faint); }
+    .cipher-arrow { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-family: var(--font); font-size: 12.5px; color: var(--muted); background: rgba(255,255,255,.02); }
+    .cipher-arrow svg { width: 16px; height: 16px; color: var(--ember); }
+
+    .algos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: clamp(48px, 6vw, 72px); }
+    .algo { padding: 24px; border-radius: 20px; border: 1px solid var(--line); background: linear-gradient(180deg, var(--surface), var(--bg-2)); }
+    .algo code { font-family: var(--mono); font-size: 13px; color: var(--accent-text); }
+    .algo b { display: block; font-size: 17px; margin: 8px 0 6px; letter-spacing: -0.01em; }
+    .algo p { color: var(--muted); font-size: 14.5px; }
+
+    /* Themes */
+    .theme-switch { display: flex; justify-content: center; margin-bottom: 28px; }
+    .seg { display: inline-flex; padding: 4px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); }
+    .seg input { position: absolute; opacity: 0; pointer-events: none; }
+    .seg label { padding: 8px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; transition: background-color .2s, color .2s; }
+    #t-dark:checked ~ .theme-switch label[for="t-dark"], #t-light:checked ~ .theme-switch label[for="t-light"] { background: var(--gradient); color: #fff; }
+    #t-dark:focus-visible ~ .theme-switch label[for="t-dark"], #t-light:focus-visible ~ .theme-switch label[for="t-light"] { outline: 2px solid var(--ember); outline-offset: 2px; }
+    .theme-shots { position: relative; }
+    .theme-shots img { transition: opacity .45s ease; }
+    .theme-shots .light { position: absolute; inset: 0; opacity: 0; }
+    #t-light:checked ~ .theme-wrap .theme-shots .light { opacity: 1; }
+    .themes > input { position: absolute; opacity: 0; pointer-events: none; }
+
+    /* Platforms */
+    .platforms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    @media (max-width: 820px) { .platforms { grid-template-columns: 1fr; } }
+    .platform { padding: 28px; border-radius: 22px; border: 1px solid var(--line); background: var(--surface); }
+    .platform .icon { margin-bottom: 18px; }
+    .platform h3 { font-size: 19px; margin-bottom: 8px; letter-spacing: -0.015em; }
+    .platform p { color: var(--muted); font-size: 15px; }
+    .platform ul { margin: 16px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; color: var(--muted); }
+    .platform li { display: flex; gap: 8px; align-items: flex-start; }
+    .platform li svg { width: 16px; height: 16px; color: #34d399; flex: none; margin-top: 3px; }
+
+    /* FAQ */
+    .faq { max-width: 820px; margin: 0 auto; border-top: 1px solid var(--line); }
+    .faq details { border-bottom: 1px solid var(--line); }
+    .faq summary {
+      list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 20px;
+      padding: 22px 4px; font-size: 17px; font-weight: 600;
+    }
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq summary::after {
+      content: ""; width: 12px; height: 12px; flex: none; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+      transform: rotate(45deg) translate(-3px, -3px); transition: transform .25s ease;
+    }
+    .faq details[open] summary::after { transform: rotate(225deg) translate(-3px, -3px); }
+    .faq details p { padding: 0 4px 24px; color: var(--muted); max-width: 700px; }
+
+    /* CTA */
+    .cta {
+      position: relative; overflow: hidden; isolation: isolate; text-align: center;
+      padding: clamp(56px, 8vw, 96px) var(--gutter); border-radius: 32px; border: 1px solid var(--line-strong);
+      background: radial-gradient(70% 120% at 50% 0%, rgba(255, 70, 80, .28), transparent 70%), var(--surface);
+    }
+    .cta img.mark { width: 72px; height: 72px; margin: 0 auto 26px; filter: drop-shadow(0 12px 30px rgba(255, 60, 90, .5)); }
+    .cta h2 { font-size: clamp(32px, 5vw, 56px); font-weight: 800; }
+    .cta .lead { margin: 18px auto 0; max-width: 560px; }
+    .cta .hero-actions { margin-top: 32px; }
+
+    footer { padding: clamp(80px, 10vw, 120px) 0 48px; color: var(--faint); font-size: 14px; }
+    .foot { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 28px; }
+    .foot nav { display: flex; flex-wrap: wrap; gap: 22px; }
+    .foot a:hover { color: var(--text); }
+
+    /* Reveal on scroll: decorative, so progressive enhancement only */
+    @media (prefers-reduced-motion: no-preference) {
+      @supports ((animation-timeline: view()) and (animation-range: entry)) {
+        @keyframes rise { from { opacity: 0; transform: translateY(36px); } }
+        .reveal {
+          animation: rise auto cubic-bezier(.2, .7, .2, 1) backwards;
+          animation-timeline: view();
+          animation-range: entry 0% entry 55%;
+        }
+        @keyframes tilt { from { transform: perspective(1600px) rotateX(14deg) scale(.94); opacity: .6; } }
+        .shot-stage .window {
+          animation: tilt auto ease-out backwards;
+          animation-timeline: view();
+          animation-range: entry 10% cover 40%;
+        }
+      }
+      @keyframes fade-up { from { opacity: 0; transform: translateY(14px); } }
+      .hero-copy > * { animation: fade-up .8s cubic-bezier(.2, .7, .2, 1) backwards; }
+      .hero-copy > :nth-child(2) { animation-delay: .06s; }
+      .hero-copy > :nth-child(3) { animation-delay: .12s; }
+      .hero-copy > :nth-child(4) { animation-delay: .18s; }
+      .hero-copy > :nth-child(5) { animation-delay: .24s; }
+    }
+  </style>
+  <script src="/landing/forward.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+      <symbol id="i-timer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></symbol>
+      <symbol id="i-import" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></symbol>
+      <symbol id="i-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
+      <symbol id="i-note" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></symbol>
+      <symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0"/><circle cx="12" cy="19.5" r=".6"/></symbol>
+      <symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 6-6 6 6 6M16 6l6 6-6 6"/></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+      <symbol id="i-bank" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18"/></symbol>
+      <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="#top" aria-label="VaultSpec Pass home"><img src="/logo.svg" alt="" width="30" height="30" />VaultSpec Pass</a>
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#features">Features</a>
+        <a href="#security">Security</a>
+        <a href="#platforms">Platforms</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="nav-cta">
+        <a class="btn btn-ghost" href="/app/">Sign in</a>
+        <a class="btn btn-primary" href="/app/">Get started</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap">
+        <div class="hero-copy">
+          <span class="pill"><b>New</b> Passkeys and one-time codes, in the same vault</span>
+          <h1>Every password.<br /><span class="grad-text">Only yours to read.</span></h1>
+          <p class="lead">VaultSpec Pass keeps your passwords, passkeys and two-factor codes in an end-to-end encrypted vault that syncs across iPhone, Android and the web. We can't see inside it, and neither can anyone else.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/app/">Open the web app <svg><use href="#i-arrow" /></svg></a>
+            <a class="btn btn-ghost" href="#security">How the encryption works</a>
+          </div>
+          <p class="hero-note">One VaultSpec account for Pass and Authenticator.</p>
+        </div>
+
+        <div class="shot-stage">
+          <div class="window">
+            <div class="window-bar" aria-hidden="true">
+              <i></i><i></i><i></i>
+              <span class="url"><svg><use href="#i-lock" /></svg>vaultspec.me/app</span>
+              <span class="spacer"></span>
+            </div>
+            <img src="/landing/screenshots/vault-dark.webp" width="2880" height="1800" fetchpriority="high"
+                 alt="The VaultSpec Pass web app: vaults and categories on the left, a list of logins in the middle, and a GitHub login open on the right with its live one-time code and passkey." />
+          </div>
+          <div class="hero-phone">
+            <img src="/landing/screenshots/mobile-detail-dark.webp" width="780" height="1688" loading="lazy"
+                 alt="The same GitHub login on a phone-sized screen." />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="proof" aria-label="At a glance">
+      <div class="wrap">
+        <div class="proof-grid reveal">
+          <div class="proof-item"><strong>Zero-knowledge</strong><span>Encrypted and decrypted on your device. The server only stores ciphertext.</span></div>
+          <div class="proof-item"><strong>Post-quantum ready</strong><span>Vault keys are shared with <code>X-Wing</code>: ML-KEM-768 plus X25519.</span></div>
+          <div class="proof-item"><strong>Passkeys built in</strong><span>Create and use passkeys on iPhone and Android, synced to every device.</span></div>
+          <div class="proof-item"><strong>Moves in with you</strong><span>Import from 1Password, Bitwarden, LastPass, Proton Pass and more.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">Features</span>
+          <h2>Everything you sign in with, <span class="grad-text">in one place.</span></h2>
+          <p class="lead">Passwords, passkeys and the six-digit codes that guard them live together, so signing in is one step instead of three apps.</p>
+        </div>
+
+        <div class="bento">
+          <article class="card c-codes reveal">
+            <div class="card-copy">
+              <span class="icon"><svg><use href="#i-timer" /></svg></span>
+              <h3>Two-factor codes, without a second app</h3>
+              <p>Scan a QR code with your camera and VaultSpec Pass generates the code. It fills it in for you on iPhone and Android, and the Codes view keeps every one a click away.</p>
+            </div>
+            <div class="card-media">
+              <img src="/landing/screenshots/codes-crop.webp" width="1410" height="1380" loading="lazy" alt="The One-Time Codes view showing live codes for AWS, Discord, GitHub, Google and Slack." />
+            </div>
+          </article>
+
+          <article class="card c-passkeys reveal">
+            <div class="card-copy">
+              <span class="icon"><svg><use href="#i-key" /></svg></span>
+              <h3>Passkeys that follow you</h3>
+              <p>Save passkeys straight from the sign-in prompt on iPhone and Android. They sit on the login they belong to and sync everywhere.</p>
+            </div>
+            <div class="passkey-demo" aria-hidden="true">
+              <div class="pk-row"><span class="key"><svg><use href="#i-key" /></svg></span><div><b>github.com</b><small>demo-user</small></div><span class="ok">Synced</span></div>
+              <div class="pk-row"><span class="key"><svg><use href="#i-key" /></svg></span><div><b>google.com</b><small>demo.user@…</small></div><span class="ok">Synced</span></div>
+              <div class="pk-row"><span class="key"><svg><use href="#i-key" /></svg></span><div><b>figma.com</b><small>demo@acme.dev</small></div><span class="ok">Synced</span></div>
+            </div>
+          </article>
+
+          <article class="card c-import reveal">
+            <div class="card-copy">
+              <span class="icon"><svg><use href="#i-import" /></svg></span>
+              <h3>Bring everything with you</h3>
+              <p>Switching takes minutes. Import your passwords, notes, cards and two-factor secrets from the manager you use today, right in the browser.</p>
+            </div>
+            <div class="chips">
+              <span class="chip">1Password</span><span class="chip">Bitwarden</span><span class="chip">LastPass</span>
+              <span class="chip">Proton Pass</span><span class="chip">Dashlane</span><span class="chip">Keeper</span>
+              <span class="chip">NordPass</span><span class="chip">KeePassXC</span><span class="chip">Apple Passwords</span>
+              <span class="chip">Browsers</span><span class="chip more">Any CSV</span>
+            </div>
+          </article>
+
+          <article class="card c-gen reveal">
+            <div class="card-copy">
+              <span class="icon"><svg><use href="#i-spark" /></svg></span>
+              <h3>Strong passwords on demand</h3>
+              <p>Generate long, random passwords in your browser and save them as you sign up.</p>
+            </div>
+            <div class="card-media">
+              <img src="/landing/screenshots/generator-crop.webp" width="1410" height="860" loading="lazy" alt="The password generator showing a 20-character password rated very strong." />
+            </div>
+          </article>
+
+
+          <article class="card c-types reveal">
+            <div class="card-copy">
+              <span class="icon"><svg><use href="#i-grid" /></svg></span>
+              <h3>More than passwords</h3>
+              <p>Over twenty item types, each with the right fields. Attach encrypted files to any of them, and keep separate vaults for personal, work and family.</p>
+            </div>
+            <div class="types">
+              <span class="type"><svg><use href="#i-globe" /></svg>Logins</span>
+              <span class="type"><svg><use href="#i-card" /></svg>Credit cards</span>
+              <span class="type"><svg><use href="#i-note" /></svg>Secure notes</span>
+              <span class="type"><svg><use href="#i-user" /></svg>Identities</span>
+              <span class="type"><svg><use href="#i-bank" /></svg>Bank accounts</span>
+              <span class="type"><svg><use href="#i-wifi" /></svg>Wi-Fi</span>
+              <span class="type"><svg><use href="#i-key" /></svg>SSH keys</span>
+              <span class="type"><svg><use href="#i-code" /></svg>API credentials</span>
+              <span class="type"><svg><use href="#i-db" /></svg>Databases</span>
+              <span class="type"><svg><use href="#i-server" /></svg>Servers</span>
+              <span class="type"><svg><use href="#i-file" /></svg>Attachments</span>
+              <span class="type"><svg><use href="#i-timer" /></svg>2FA codes</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section security" id="security">
+      <div class="wrap">
+        <div class="sec-grid">
+          <div class="reveal">
+            <span class="eyebrow">Security</span>
+            <h2 style="font-size: clamp(32px, 4.6vw, 52px); font-weight: 750; margin: 14px 0 18px;">Sealed on your device. <span class="grad-text">Then synced.</span></h2>
+            <p class="lead">Your password never reaches our servers. It unlocks keys on your device, and those keys encrypt every item before it syncs.</p>
+            <ol class="steps">
+              <li class="step"><span class="n">1</span><div><b>Your password becomes a key</b><span>Argon2id stretches it into a key on your device, so guessing it is slow and expensive.</span></div></li>
+              <li class="step"><span class="n">2</span><div><b>Each vault has its own key</b><span>Items are sealed with AES-256-GCM under a key that belongs to that vault alone.</span></div></li>
+              <li class="step"><span class="n">3</span><div><b>Only ciphertext is synced</b><span>The server stores and syncs sealed blobs. Without your password they're just noise.</span></div></li>
+            </ol>
+          </div>
+
+          <div class="cipher reveal" aria-label="What your device sees compared with what the server stores">
+            <div class="cipher-head"><span>On your device</span><span class="tag you">Readable by you</span></div>
+<pre><span class="d">{</span>
+  <span class="k">"title"</span>: <span class="s">"GitHub"</span>,
+  <span class="k">"username"</span>: <span class="s">"demo-user"</span>,
+  <span class="k">"password"</span>: <span class="s">"gh-Demo#2026-Vault"</span>,
+  <span class="k">"totp"</span>: <span class="s">"otpauth://totp/GitHub…"</span>
+<span class="d">}</span></pre>
+            <div class="cipher-arrow"><svg><use href="#i-lock" /></svg>AES-256-GCM, vault key never leaves your devices</div>
+            <div class="cipher-head"><span>On our servers</span><span class="tag server">Unreadable</span></div>
+<pre class="d">AZx8Qm1v3kTzP0n7hWc2LrE9yUq5aB4dGs6fJ8iK0oN3tV1xY7…
+cR2wM5eH9pL4zQ8vT1nK6gS3jD0bF7aU2mX5yC8hW4tE9rN1o…</pre>
+          </div>
+        </div>
+
+        <div class="algos">
+          <div class="algo reveal"><code>Argon2id</code><b>Hard to brute-force</b><p>Memory-hard key derivation, tuned per account and raisable over time.</p></div>
+          <div class="algo reveal"><code>AES-256-GCM</code><b>Every item sealed</b><p>Authenticated encryption bound to the item and vault, so blobs can't be swapped.</p></div>
+          <div class="algo reveal"><code>X-Wing · ML-KEM-768</code><b>Post-quantum sharing</b><p>Vault keys travel inside a hybrid of ML-KEM-768 and X25519.</p></div>
+          <div class="algo reveal"><code>Ed25519 · ML-DSA-65</code><b>Signed identities</b><p>Account keys are signed twice, with a classical and a post-quantum scheme.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section themes" id="themes">
+      <input type="radio" name="theme" id="t-dark" checked />
+      <input type="radio" name="theme" id="t-light" />
+      <div class="wrap section-head center reveal">
+        <span class="eyebrow">Designed with care</span>
+        <h2>Calm in the dark. <span class="grad-text">Crisp in the light.</span></h2>
+        <p class="lead">A fast, keyboard-friendly interface that follows your system theme.</p>
+      </div>
+      <div class="wrap theme-switch">
+        <div class="seg" role="radiogroup" aria-label="Screenshot theme">
+          <label for="t-dark">Dark</label>
+          <label for="t-light">Light</label>
+        </div>
+      </div>
+      <div class="wrap theme-wrap">
+        <div class="window theme-shots reveal">
+          <div class="window-bar" aria-hidden="true">
+            <i></i><i></i><i></i>
+            <span class="url"><svg><use href="#i-lock" /></svg>vaultspec.me/app</span>
+            <span class="spacer"></span>
+          </div>
+          <div style="position: relative;">
+            <img class="dark" src="/landing/screenshots/vault-dark.webp" width="2880" height="1800" loading="lazy" alt="VaultSpec Pass in dark mode." />
+            <img class="light" src="/landing/screenshots/vault-light.webp" width="2880" height="1800" loading="lazy" alt="VaultSpec Pass in light mode." />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="platforms">
+      <div class="wrap">
+        <div class="section-head center reveal">
+          <span class="eyebrow">Platforms</span>
+          <h2>Wherever you sign in.</h2>
+          <p class="lead">Changes sync in seconds, and each device keeps its own copy of your vault, still encrypted.</p>
+        </div>
+        <div class="platforms">
+          <article class="platform reveal">
+            <span class="icon"><svg><use href="#i-phone" /></svg></span>
+            <h3>iPhone and iPad</h3>
+            <p>Fills passwords, passkeys and codes straight from the keyboard.</p>
+            <ul>
+              <li><svg><use href="#i-check" /></svg>AutoFill for passwords and passkeys</li>
+              <li><svg><use href="#i-check" /></svg>Face ID unlock</li>
+              <li><svg><use href="#i-check" /></svg>Scan QR codes with the camera</li>
+            </ul>
+          </article>
+          <article class="platform reveal">
+            <span class="icon"><svg><use href="#i-phone" /></svg></span>
+            <h3>Android</h3>
+            <p>A full Credential Manager provider on Android 14 and later.</p>
+            <ul>
+              <li><svg><use href="#i-check" /></svg>Passkeys and passwords in the sign-in sheet</li>
+              <li><svg><use href="#i-check" /></svg>Autofill for one-time codes</li>
+              <li><svg><use href="#i-check" /></svg>Fingerprint and face unlock</li>
+            </ul>
+          </article>
+          <article class="platform reveal">
+            <span class="icon"><svg><use href="#i-globe" /></svg></span>
+            <h3>Web</h3>
+            <p>Your whole vault in any modern browser, nothing to install.</p>
+            <ul>
+              <li><svg><use href="#i-check" /></svg>Import, export and manage vaults</li>
+              <li><svg><use href="#i-check" /></svg>One-time codes and password generator</li>
+              <li><svg><use href="#i-check" /></svg>Remembers trusted devices</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="wrap">
+        <div class="section-head center reveal">
+          <span class="eyebrow">FAQ</span>
+          <h2>Questions, answered.</h2>
+        </div>
+        <div class="faq">
+          <details>
+            <summary>Can VaultSpec see my passwords?</summary>
+            <p>No. Everything is encrypted on your device with keys derived from your password, and only the encrypted result is uploaded. We never receive your password or the keys that open your vault.</p>
+          </details>
+          <details>
+            <summary>What happens if I forget my password?</summary>
+            <p>When you create your vault you get a recovery key. Keep it somewhere safe and offline, because it's the only way back in. We can't reset your vault for you, since we can't open it.</p>
+          </details>
+          <details>
+            <summary>Is it the same account as VaultSpec Authenticator?</summary>
+            <p>Yes. One VaultSpec account signs you in to both. For extra protection you can add a second password that only unlocks your Pass vault.</p>
+          </details>
+          <details>
+            <summary>Can I bring my two-factor codes from another app?</summary>
+            <p>Yes. Imports from other password managers bring their saved two-factor secrets along, and you can add more by scanning a QR code or pasting a setup key.</p>
+          </details>
+          <details>
+            <summary>What does "post-quantum" mean here?</summary>
+            <p>Vault keys are shared using X-Wing, which combines ML-KEM-768 with X25519. An attacker would need to break both, which protects data recorded today from future quantum computers.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <div class="cta reveal">
+          <img class="mark" src="/logo.svg" alt="" width="72" height="72" />
+          <h2>Make your next password <span class="grad-text">your last one to remember.</span></h2>
+          <p class="lead">Create your VaultSpec account and move your passwords over in minutes.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/app/">Get started <svg><use href="#i-arrow" /></svg></a>
+            <a class="btn btn-ghost" href="/app/">Sign in</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap"><div class="foot">
+      <a class="brand" href="#top"><img src="/logo.svg" alt="" width="24" height="24" style="width:24px;height:24px" />VaultSpec Pass</a>
+      <nav aria-label="Footer">
+        <a href="#features">Features</a>
+        <a href="#security">Security</a>
+        <a href="#platforms">Platforms</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <span>© 2026 VaultSpec</span>
+    </div></div>
+  </footer>
+</body>
 </html>
