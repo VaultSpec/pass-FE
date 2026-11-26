@@ -1,7 +1,7 @@
 # VaultSpec Pass for the web (web/): a static build served by Caddy with strict security headers.
 # Railway builds from the repo root; web/Dockerfile is the same build for running inside web/.
 FROM node:22-alpine AS build
-WORKDIR /app
+WORKDIR /build
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ .
@@ -12,5 +12,5 @@ RUN npm run build
 
 FROM caddy:2.10-alpine
 COPY web/Caddyfile /etc/caddy/Caddyfile
-COPY --from=build /app/dist /srv
+COPY --from=build /build/dist /srv
 EXPOSE 8080
