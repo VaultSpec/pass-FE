@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="light" />
-  <meta name="theme-color" content="#F6F5F3" />
+  <meta name="theme-color" content="#F4F4F5" />
   <title>VaultSpec Pass: the password manager built for what comes next</title>
   <meta name="description" content="End-to-end encrypted passwords, passkeys and two-factor codes, synced across iPhone, Android and the web. Zero-knowledge by design, with post-quantum key exchange." />
   <meta property="og:title" content="VaultSpec Pass" />
@@ -12,6 +12,7 @@
   <meta property="og:image" content="https://vaultspec.me/landing/screenshots/vault-light.webp" />
   <link rel="icon" href="/logo.svg" type="image/svg+xml" />
   <link rel="preload" as="image" href="/landing/screenshots/vault-light.webp" fetchpriority="high" media="(min-width: 721px)" />
+  <link rel="preload" as="image" href="/landing/screenshots/mobile-detail-light.webp" fetchpriority="high" media="(max-width: 720px)" />
   <link rel="preload" as="font" type="font/woff2" href="/landing/fonts/schibsted-grotesk-latin.woff2" crossorigin />
   <link rel="stylesheet" href="/landing/landing.css" />
   <script src="/landing/menu.js" defer></script>
@@ -23,23 +24,9 @@
       <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
       <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
       <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
-      <symbol id="i-timer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/></symbol>
       <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol>
-      <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></symbol>
-      <symbol id="i-import" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
       <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></symbol>
-      <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
       <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
-      <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></symbol>
-      <symbol id="i-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></symbol>
-      <symbol id="i-note" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></symbol>
-      <symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0"/><circle cx="12" cy="19.5" r=".6"/></symbol>
-      <symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
-      <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 6-6 6 6 6M16 6l6 6-6 6"/></symbol>
-      <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
-      <symbol id="i-bank" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18"/></symbol>
-      <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
-      <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></symbol>
       <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
     </defs>
   </svg>
@@ -75,124 +62,87 @@
     <section class="hero">
       <div class="wrap">
         <div class="hero-copy">
-          <span class="pill"><b>New</b> Passkeys and one-time codes, in the same vault</span>
+          <div class="hero-brand"><img src="/logo.svg" alt="" width="56" height="56" />VaultSpec Pass</div>
           <h1>Every password.<br /><span class="accent">Only yours to read.</span></h1>
-          <p class="lead">VaultSpec Pass keeps your passwords, passkeys and two-factor codes in an end-to-end encrypted vault that syncs across iPhone, Android and the web. We can't see inside it, and neither can anyone else.</p>
+          <p class="lead">Passwords, passkeys and codes in one end-to-end encrypted vault — synced across iPhone, Android and the web.</p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="/app/">Open the web app <svg aria-hidden="true"><use href="#i-arrow" /></svg></a>
-            <a class="btn btn-ghost" href="#security">How the encryption works</a>
+            <a class="btn btn-primary" href="/app/">Get started <svg aria-hidden="true"><use href="#i-arrow" /></svg></a>
+            <a class="btn-link" href="#security">How encryption works</a>
           </div>
-          <p class="hero-note">One VaultSpec account for Pass and Authenticator.</p>
         </div>
+      </div>
 
-        <div class="shot-stage">
-          <div class="window">
-            <div class="window-bar" aria-hidden="true">
-              <i></i><i></i><i></i>
-              <span class="url"><svg aria-hidden="true"><use href="#i-lock" /></svg>vaultspec.me/app</span>
-              <span class="spacer"></span>
-            </div>
-            <picture>
-              <!-- Phones hide this window and show the phone screenshot instead: give them a 1px stand-in, not 120 KB -->
-              <source media="(max-width: 720px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
-              <img src="/landing/screenshots/vault-light.webp" width="2880" height="1800" fetchpriority="high"
-                   alt="The VaultSpec Pass web app: vaults and categories on the left, a list of logins in the middle, and a GitHub login open on the right with its live one-time code and passkey." />
-            </picture>
-          </div>
-          <div class="hero-phone">
+      <div class="hero-stage">
+        <div class="hero-product">
+          <picture class="hero-desktop">
+            <img src="/landing/screenshots/vault-light.webp" width="2880" height="1800" fetchpriority="high"
+                 alt="The VaultSpec Pass web app: vaults and categories on the left, a list of logins in the middle, and a GitHub login open on the right." />
+          </picture>
+          <div class="hero-mobile">
             <img src="/landing/screenshots/mobile-detail-light.webp" width="780" height="1688"
-                 alt="The same GitHub login on a phone-sized screen." />
+                 alt="A GitHub login on phone, with its live one-time code and passkey." />
           </div>
         </div>
       </div>
     </section>
 
-    <section class="proof" aria-label="At a glance">
+    <section class="trust" aria-label="At a glance">
       <div class="wrap">
-        <div class="proof-grid">
-          <div class="proof-item"><strong>Zero-knowledge</strong><span>Encrypted and decrypted on your device. The server only stores ciphertext.</span></div>
-          <div class="proof-item"><strong>Post-quantum ready</strong><span>Vault keys are shared with <code>X-Wing</code>: ML-KEM-768 plus X25519.</span></div>
-          <div class="proof-item"><strong>Passkeys built in</strong><span>Create and use passkeys on iPhone and Android, synced to every device.</span></div>
-          <div class="proof-item"><strong>Moves in with you</strong><span>Import from 1Password, Bitwarden, LastPass, Proton Pass and more.</span></div>
+        <div class="trust-row">
+          <span>Zero-knowledge</span>
+          <span>Passkeys + codes</span>
+          <span>Post-quantum sharing</span>
         </div>
       </div>
     </section>
 
     <section class="section" id="features">
       <div class="wrap">
-        <div class="section-head">
+        <div class="section-head center">
           <h2>Everything you sign in with, in one place.</h2>
-          <p class="lead">Passwords, passkeys and the six-digit codes that guard them live together, so signing in is one step instead of three apps.</p>
+          <p class="lead">Passwords, passkeys and codes live together — so signing in is one step.</p>
         </div>
 
-        <div class="bento">
-          <article class="card c-codes">
-            <div class="card-copy">
-              <div class="card-title"><svg aria-hidden="true"><use href="#i-timer" /></svg><h3>Two-factor codes, without a second app</h3></div>
-              <p>Scan a QR code with your camera and VaultSpec Pass generates the code. It fills it in for you on iPhone and Android, and the Codes view keeps every one a click away.</p>
+        <div class="features">
+          <article class="feature-row">
+            <div class="feature-copy">
+              <span class="feature-num">01</span>
+              <h3>Two-factor codes, without a second app</h3>
+              <p>Scan a QR once. Codes live on the login they belong to and fill in when you need them.</p>
             </div>
-            <div class="card-media">
+            <div class="feature-media">
               <img src="/landing/screenshots/codes-light.webp" width="1410" height="1380" loading="lazy" alt="The One-Time Codes view showing live codes for AWS, Discord, GitHub, Google and Slack." />
             </div>
           </article>
 
-          <article class="card c-passkeys">
-            <div class="card-copy">
-              <div class="card-title"><svg aria-hidden="true"><use href="#i-key" /></svg><h3>Passkeys that follow you</h3></div>
-              <p>Save passkeys straight from the sign-in prompt on iPhone and Android. They sit on the login they belong to and sync everywhere.</p>
+          <article class="feature-row reverse">
+            <div class="feature-copy">
+              <span class="feature-num">02</span>
+              <h3>Passkeys that follow you</h3>
+              <p>Save passkeys from the sign-in prompt on iPhone and Android. They sync everywhere.</p>
             </div>
-            <div class="passkey-demo" aria-hidden="true">
-              <div class="pk-row"><span class="key"><svg><use href="#i-key" /></svg></span><div><b>github.com</b><small>demo-user</small></div><span class="ok">Synced</span></div>
-              <div class="pk-row"><span class="key"><svg><use href="#i-key" /></svg></span><div><b>google.com</b><small>demo.user@…</small></div><span class="ok">Synced</span></div>
-              <div class="pk-row"><span class="key"><svg><use href="#i-key" /></svg></span><div><b>figma.com</b><small>demo@acme.dev</small></div><span class="ok">Synced</span></div>
-            </div>
-          </article>
-
-          <article class="card c-import">
-            <div class="card-copy">
-              <div class="card-title"><svg aria-hidden="true"><use href="#i-import" /></svg><h3>Bring everything with you</h3></div>
-              <p>Switching takes minutes. Import your passwords, notes, cards and two-factor secrets from the manager you use today, right in the browser.</p>
-            </div>
-            <div class="chips">
-              <span class="chip">1Password</span><span class="chip">Bitwarden</span><span class="chip">LastPass</span>
-              <span class="chip">Proton Pass</span><span class="chip">Dashlane</span><span class="chip">Keeper</span>
-              <span class="chip">NordPass</span><span class="chip">KeePassXC</span><span class="chip">Apple Passwords</span>
-              <span class="chip">Browsers</span><span class="chip more">Any CSV</span>
+            <div class="feature-media">
+              <div class="passkey-demo" aria-hidden="true">
+                <div class="pk-row"><span class="key"><svg><use href="#i-key" /></svg></span><div><b>github.com</b><small>demo-user</small></div><span class="ok">Synced</span></div>
+                <div class="pk-row"><span class="key"><svg><use href="#i-key" /></svg></span><div><b>google.com</b><small>demo.user@…</small></div><span class="ok">Synced</span></div>
+                <div class="pk-row"><span class="key"><svg><use href="#i-key" /></svg></span><div><b>figma.com</b><small>demo@acme.dev</small></div><span class="ok">Synced</span></div>
+              </div>
             </div>
           </article>
 
-          <article class="card c-gen">
-            <div class="card-copy">
-              <div class="card-title"><svg aria-hidden="true"><use href="#i-spark" /></svg><h3>Strong passwords on demand</h3></div>
+          <article class="feature-row">
+            <div class="feature-copy">
+              <span class="feature-num">03</span>
+              <h3>Strong passwords on demand</h3>
               <p>Generate long, random passwords in your browser and save them as you sign up.</p>
             </div>
-            <div class="card-media">
+            <div class="feature-media">
               <img src="/landing/screenshots/generator-light.webp" width="1410" height="860" loading="lazy" alt="The password generator showing a 20-character password rated very strong." />
             </div>
           </article>
-
-
-          <article class="card c-types">
-            <div class="card-copy">
-              <div class="card-title"><svg aria-hidden="true"><use href="#i-grid" /></svg><h3>More than passwords</h3></div>
-              <p>Over twenty item types, each with the right fields. Attach encrypted files to any of them, and keep separate vaults for personal, work and family.</p>
-            </div>
-            <div class="types">
-              <span class="type"><svg><use href="#i-globe" /></svg>Logins</span>
-              <span class="type"><svg><use href="#i-card" /></svg>Credit cards</span>
-              <span class="type"><svg><use href="#i-note" /></svg>Secure notes</span>
-              <span class="type"><svg><use href="#i-user" /></svg>Identities</span>
-              <span class="type"><svg><use href="#i-bank" /></svg>Bank accounts</span>
-              <span class="type"><svg><use href="#i-wifi" /></svg>Wi-Fi</span>
-              <span class="type"><svg><use href="#i-key" /></svg>SSH keys</span>
-              <span class="type"><svg><use href="#i-code" /></svg>API credentials</span>
-              <span class="type"><svg><use href="#i-db" /></svg>Databases</span>
-              <span class="type"><svg><use href="#i-server" /></svg>Servers</span>
-              <span class="type"><svg><use href="#i-file" /></svg>Attachments</span>
-              <span class="type"><svg><use href="#i-timer" /></svg>2FA codes</span>
-            </div>
-          </article>
         </div>
+
+        <p class="section-note">Import from 1Password, Bitwarden, LastPass, and more.</p>
       </div>
     </section>
 
@@ -201,11 +151,11 @@
         <div class="sec-grid">
           <div>
             <h2>Sealed on your device. Then synced.</h2>
-            <p class="lead">Your password never reaches our servers. It unlocks keys on your device, and those keys encrypt every item before it syncs.</p>
+            <p class="lead">Your password never reaches our servers. Keys stay on your devices.</p>
             <ol class="steps">
-              <li class="step"><span class="n">1</span><div><b>Your password becomes a key</b><span>Argon2id stretches it into a key on your device, so guessing it is slow and expensive.</span></div></li>
-              <li class="step"><span class="n">2</span><div><b>Each vault has its own key</b><span>Items are sealed with AES-256-GCM under a key that belongs to that vault alone.</span></div></li>
-              <li class="step"><span class="n">3</span><div><b>Only ciphertext is synced</b><span>The server stores and syncs sealed blobs. Without your password they're just noise.</span></div></li>
+              <li class="step"><span class="n">1</span><div><b>Your password becomes a key</b><span>Argon2id stretches it on-device.</span></div></li>
+              <li class="step"><span class="n">2</span><div><b>Each vault has its own key</b><span>Items sealed with AES-256-GCM.</span></div></li>
+              <li class="step"><span class="n">3</span><div><b>Only ciphertext is synced</b><span>Without your password, just noise.</span></div></li>
             </ol>
           </div>
 
@@ -225,18 +175,18 @@ cR2wM5eH9pL4zQ8vT1nK6gS3jD0bF7aU2mX5yC8hW4tE9rN1o…</pre>
         </div>
 
         <div class="algos">
-          <div class="algo"><code>Argon2id</code><b>Hard to brute-force</b><p>Memory-hard key derivation, tuned per account and raisable over time.</p></div>
-          <div class="algo"><code>AES-256-GCM</code><b>Every item sealed</b><p>Authenticated encryption bound to the item and vault, so blobs can't be swapped.</p></div>
-          <div class="algo"><code>X-Wing · ML-KEM-768</code><b>Post-quantum sharing</b><p>Vault keys travel inside a hybrid of ML-KEM-768 and X25519.</p></div>
-          <div class="algo"><code>Ed25519 · ML-DSA-65</code><b>Signed identities</b><p>Account keys are signed twice, with a classical and a post-quantum scheme.</p></div>
+          <div class="algo"><code>Argon2id</code><b>Hard to brute-force</b></div>
+          <div class="algo"><code>AES-256-GCM</code><b>Every item sealed</b></div>
+          <div class="algo"><code>X-Wing · ML-KEM-768</code><b>Post-quantum sharing</b></div>
+          <div class="algo"><code>Ed25519 · ML-DSA-65</code><b>Signed identities</b></div>
         </div>
       </div>
     </section>
 
     <section class="section themes" id="themes">
       <div class="wrap section-head center">
-        <h2>Crisp in the light. Calm in the dark.</h2>
-        <p class="lead">A fast, keyboard-friendly interface that follows your system theme.</p>
+        <h2>Light or dark. Same vault.</h2>
+        <p class="lead">A fast interface that follows your system theme.</p>
       </div>
       <div class="wrap theme-switch">
         <fieldset class="seg">
@@ -264,35 +214,20 @@ cR2wM5eH9pL4zQ8vT1nK6gS3jD0bF7aU2mX5yC8hW4tE9rN1o…</pre>
       <div class="wrap">
         <div class="section-head center">
           <h2>Wherever you sign in.</h2>
-          <p class="lead">One vault on every device, encrypted end to end wherever it goes.</p>
+          <p class="lead">One vault on every device, encrypted end to end.</p>
         </div>
         <div class="platforms">
           <article class="platform">
             <div class="card-title"><svg aria-hidden="true"><use href="#i-phone" /></svg><h3>iPhone and iPad</h3></div>
             <p>Fills passwords, passkeys and codes straight from the keyboard.</p>
-            <ul>
-              <li><svg><use href="#i-check" /></svg>AutoFill for passwords and passkeys</li>
-              <li><svg><use href="#i-check" /></svg>Face ID unlock</li>
-              <li><svg><use href="#i-check" /></svg>Scan QR codes with the camera</li>
-            </ul>
           </article>
           <article class="platform">
             <div class="card-title"><svg aria-hidden="true"><use href="#i-phone" /></svg><h3>Android</h3></div>
             <p>A full Credential Manager provider on Android 14 and later.</p>
-            <ul>
-              <li><svg><use href="#i-check" /></svg>Passkeys and passwords in the sign-in sheet</li>
-              <li><svg><use href="#i-check" /></svg>Autofill for one-time codes</li>
-              <li><svg><use href="#i-check" /></svg>Fingerprint and face unlock</li>
-            </ul>
           </article>
           <article class="platform">
             <div class="card-title"><svg aria-hidden="true"><use href="#i-globe" /></svg><h3>Web</h3></div>
-            <p>Your whole vault in any modern browser, nothing to install.</p>
-            <ul>
-              <li><svg><use href="#i-check" /></svg>Import, export and manage vaults</li>
-              <li><svg><use href="#i-check" /></svg>One-time codes and password generator</li>
-              <li><svg><use href="#i-check" /></svg>Remembers trusted devices</li>
-            </ul>
+            <p>Your whole vault in any modern browser — nothing to install.</p>
           </article>
         </div>
       </div>
@@ -306,38 +241,34 @@ cR2wM5eH9pL4zQ8vT1nK6gS3jD0bF7aU2mX5yC8hW4tE9rN1o…</pre>
         <div class="faq">
           <details>
             <summary>Can VaultSpec see my passwords?</summary>
-            <p>No. Everything is encrypted on your device with keys derived from your password, and only the encrypted result is uploaded. We never receive your password or the keys that open your vault.</p>
+            <p>No. Everything is encrypted on your device. We never receive your password or the keys that open your vault.</p>
           </details>
           <details>
             <summary>What happens if I forget my password?</summary>
-            <p>When you create your vault you get a recovery key. Keep it somewhere safe and offline, because it's the only way back in. We can't reset your vault for you, since we can't open it.</p>
+            <p>When you create your vault you get a recovery key. Keep it offline — we can't reset your vault for you.</p>
           </details>
           <details>
             <summary>Is it the same account as VaultSpec Authenticator?</summary>
-            <p>Yes. One VaultSpec account signs you in to both. For extra protection you can add a second password that only unlocks your Pass vault.</p>
+            <p>Yes. One VaultSpec account signs you in to both. You can add a second password that only unlocks Pass.</p>
           </details>
           <details>
             <summary>Can I bring my two-factor codes from another app?</summary>
-            <p>Yes. Imports from other password managers bring their saved two-factor secrets along, and you can add more by scanning a QR code or pasting a setup key.</p>
+            <p>Yes. Imports bring saved two-factor secrets along, and you can add more by scanning a QR or pasting a setup key.</p>
           </details>
           <details>
             <summary>What does "post-quantum" mean here?</summary>
-            <p>Vault keys are shared using X-Wing, which combines ML-KEM-768 with X25519. An attacker would need to break both, which protects data recorded today from future quantum computers.</p>
+            <p>Vault keys are shared with X-Wing (ML-KEM-768 + X25519), so data recorded today stays safe against future quantum attacks.</p>
           </details>
         </div>
       </div>
     </section>
 
-    <section class="section">
+    <section class="cta">
       <div class="wrap">
-        <div class="cta">
-          <img class="mark" src="/logo.svg" alt="" width="72" height="72" />
-          <h2>Make your next password your last one to remember.</h2>
-          <p class="lead">Create your VaultSpec account and move your passwords over in minutes.</p>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="/app/">Get started <svg aria-hidden="true"><use href="#i-arrow" /></svg></a>
-            <a class="btn btn-ghost" href="/app/">Sign in</a>
-          </div>
+        <h2>Make your next password your last one to remember.</h2>
+        <p class="lead">Create your account and move your passwords over in minutes.</p>
+        <div class="hero-actions">
+          <a class="btn btn-on-accent" href="/app/">Get started <svg aria-hidden="true"><use href="#i-arrow" /></svg></a>
         </div>
       </div>
     </section>
