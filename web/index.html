@@ -11,7 +11,7 @@
   <meta property="og:description" content="Passwords, passkeys and two-factor codes in one end-to-end encrypted vault." />
   <meta property="og:image" content="https://vaultspec.me/landing/screenshots/vault-dark.webp" />
   <link rel="icon" href="/logo.svg" type="image/svg+xml" />
-  <link rel="preload" as="image" href="/landing/screenshots/vault-dark.webp" fetchpriority="high" />
+  <link rel="preload" as="image" href="/landing/screenshots/vault-dark.webp" fetchpriority="high" media="(min-width: 721px)" />
   <link rel="stylesheet" href="/landing/landing.css" />
   <script src="/landing/forward.js"></script>
 </head>
@@ -62,7 +62,7 @@
       <div class="wrap">
         <div class="hero-copy">
           <span class="pill"><b>New</b> Passkeys and one-time codes, in the same vault</span>
-          <h1>Every password.<br /><span class="grad-text">Only yours to read.</span></h1>
+          <h1>Every password.<br /><span class="accent">Only yours to read.</span></h1>
           <p class="lead">VaultSpec Pass keeps your passwords, passkeys and two-factor codes in an end-to-end encrypted vault that syncs across iPhone, Android and the web. We can't see inside it, and neither can anyone else.</p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="/app/">Open the web app <svg><use href="#i-arrow" /></svg></a>
@@ -78,11 +78,15 @@
               <span class="url"><svg><use href="#i-lock" /></svg>vaultspec.me/app</span>
               <span class="spacer"></span>
             </div>
-            <img src="/landing/screenshots/vault-dark.webp" width="2880" height="1800" fetchpriority="high"
-                 alt="The VaultSpec Pass web app: vaults and categories on the left, a list of logins in the middle, and a GitHub login open on the right with its live one-time code and passkey." />
+            <picture>
+              <!-- Phones hide this window and show the phone screenshot instead: give them a 1px stand-in, not 120 KB -->
+              <source media="(max-width: 720px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+              <img src="/landing/screenshots/vault-dark.webp" width="2880" height="1800" fetchpriority="high"
+                   alt="The VaultSpec Pass web app: vaults and categories on the left, a list of logins in the middle, and a GitHub login open on the right with its live one-time code and passkey." />
+            </picture>
           </div>
           <div class="hero-phone">
-            <img src="/landing/screenshots/mobile-detail-dark.webp" width="780" height="1688" loading="lazy"
+            <img src="/landing/screenshots/mobile-detail-dark.webp" width="780" height="1688"
                  alt="The same GitHub login on a phone-sized screen." />
           </div>
         </div>
@@ -103,16 +107,14 @@
     <section class="section" id="features">
       <div class="wrap">
         <div class="section-head reveal">
-          <span class="eyebrow">Features</span>
-          <h2>Everything you sign in with, <span class="grad-text">in one place.</span></h2>
+          <h2>Everything you sign in with, in one place.</h2>
           <p class="lead">Passwords, passkeys and the six-digit codes that guard them live together, so signing in is one step instead of three apps.</p>
         </div>
 
         <div class="bento">
           <article class="card c-codes reveal">
             <div class="card-copy">
-              <span class="icon"><svg><use href="#i-timer" /></svg></span>
-              <h3>Two-factor codes, without a second app</h3>
+              <div class="card-title"><svg aria-hidden="true"><use href="#i-timer" /></svg><h3>Two-factor codes, without a second app</h3></div>
               <p>Scan a QR code with your camera and VaultSpec Pass generates the code. It fills it in for you on iPhone and Android, and the Codes view keeps every one a click away.</p>
             </div>
             <div class="card-media">
@@ -122,8 +124,7 @@
 
           <article class="card c-passkeys reveal">
             <div class="card-copy">
-              <span class="icon"><svg><use href="#i-key" /></svg></span>
-              <h3>Passkeys that follow you</h3>
+              <div class="card-title"><svg aria-hidden="true"><use href="#i-key" /></svg><h3>Passkeys that follow you</h3></div>
               <p>Save passkeys straight from the sign-in prompt on iPhone and Android. They sit on the login they belong to and sync everywhere.</p>
             </div>
             <div class="passkey-demo" aria-hidden="true">
@@ -135,8 +136,7 @@
 
           <article class="card c-import reveal">
             <div class="card-copy">
-              <span class="icon"><svg><use href="#i-import" /></svg></span>
-              <h3>Bring everything with you</h3>
+              <div class="card-title"><svg aria-hidden="true"><use href="#i-import" /></svg><h3>Bring everything with you</h3></div>
               <p>Switching takes minutes. Import your passwords, notes, cards and two-factor secrets from the manager you use today, right in the browser.</p>
             </div>
             <div class="chips">
@@ -149,8 +149,7 @@
 
           <article class="card c-gen reveal">
             <div class="card-copy">
-              <span class="icon"><svg><use href="#i-spark" /></svg></span>
-              <h3>Strong passwords on demand</h3>
+              <div class="card-title"><svg aria-hidden="true"><use href="#i-spark" /></svg><h3>Strong passwords on demand</h3></div>
               <p>Generate long, random passwords in your browser and save them as you sign up.</p>
             </div>
             <div class="card-media">
@@ -161,8 +160,7 @@
 
           <article class="card c-types reveal">
             <div class="card-copy">
-              <span class="icon"><svg><use href="#i-grid" /></svg></span>
-              <h3>More than passwords</h3>
+              <div class="card-title"><svg aria-hidden="true"><use href="#i-grid" /></svg><h3>More than passwords</h3></div>
               <p>Over twenty item types, each with the right fields. Attach encrypted files to any of them, and keep separate vaults for personal, work and family.</p>
             </div>
             <div class="types">
@@ -188,8 +186,7 @@
       <div class="wrap">
         <div class="sec-grid">
           <div class="reveal">
-            <span class="eyebrow">Security</span>
-            <h2 style="font-size: clamp(32px, 4.6vw, 52px); font-weight: 750; margin: 14px 0 18px;">Sealed on your device. <span class="grad-text">Then synced.</span></h2>
+            <h2>Sealed on your device. Then synced.</h2>
             <p class="lead">Your password never reaches our servers. It unlocks keys on your device, and those keys encrypt every item before it syncs.</p>
             <ol class="steps">
               <li class="step"><span class="n">1</span><div><b>Your password becomes a key</b><span>Argon2id stretches it into a key on your device, so guessing it is slow and expensive.</span></div></li>
@@ -223,18 +220,16 @@ cR2wM5eH9pL4zQ8vT1nK6gS3jD0bF7aU2mX5yC8hW4tE9rN1o…</pre>
     </section>
 
     <section class="section themes" id="themes">
-      <input type="radio" name="theme" id="t-dark" checked />
-      <input type="radio" name="theme" id="t-light" />
       <div class="wrap section-head center reveal">
-        <span class="eyebrow">Designed with care</span>
-        <h2>Calm in the dark. <span class="grad-text">Crisp in the light.</span></h2>
+        <h2>Calm in the dark. Crisp in the light.</h2>
         <p class="lead">A fast, keyboard-friendly interface that follows your system theme.</p>
       </div>
       <div class="wrap theme-switch">
-        <div class="seg" role="radiogroup" aria-label="Screenshot theme">
-          <label for="t-dark">Dark</label>
-          <label for="t-light">Light</label>
-        </div>
+        <fieldset class="seg">
+          <legend class="sr-only">Screenshot theme</legend>
+          <input type="radio" name="theme" id="t-dark" checked /><label for="t-dark">Dark</label>
+          <input type="radio" name="theme" id="t-light" /><label for="t-light">Light</label>
+        </fieldset>
       </div>
       <div class="wrap theme-wrap">
         <div class="window theme-shots reveal">
@@ -254,14 +249,12 @@ cR2wM5eH9pL4zQ8vT1nK6gS3jD0bF7aU2mX5yC8hW4tE9rN1o…</pre>
     <section class="section" id="platforms">
       <div class="wrap">
         <div class="section-head center reveal">
-          <span class="eyebrow">Platforms</span>
           <h2>Wherever you sign in.</h2>
-          <p class="lead">Changes sync in seconds, and each device keeps its own copy of your vault, still encrypted.</p>
+          <p class="lead">One vault on every device, encrypted end to end wherever it goes.</p>
         </div>
         <div class="platforms">
           <article class="platform reveal">
-            <span class="icon"><svg><use href="#i-phone" /></svg></span>
-            <h3>iPhone and iPad</h3>
+            <div class="card-title"><svg aria-hidden="true"><use href="#i-phone" /></svg><h3>iPhone and iPad</h3></div>
             <p>Fills passwords, passkeys and codes straight from the keyboard.</p>
             <ul>
               <li><svg><use href="#i-check" /></svg>AutoFill for passwords and passkeys</li>
@@ -270,8 +263,7 @@ cR2wM5eH9pL4zQ8vT1nK6gS3jD0bF7aU2mX5yC8hW4tE9rN1o…</pre>
             </ul>
           </article>
           <article class="platform reveal">
-            <span class="icon"><svg><use href="#i-phone" /></svg></span>
-            <h3>Android</h3>
+            <div class="card-title"><svg aria-hidden="true"><use href="#i-phone" /></svg><h3>Android</h3></div>
             <p>A full Credential Manager provider on Android 14 and later.</p>
             <ul>
               <li><svg><use href="#i-check" /></svg>Passkeys and passwords in the sign-in sheet</li>
@@ -280,8 +272,7 @@ cR2wM5eH9pL4zQ8vT1nK6gS3jD0bF7aU2mX5yC8hW4tE9rN1o…</pre>
             </ul>
           </article>
           <article class="platform reveal">
-            <span class="icon"><svg><use href="#i-globe" /></svg></span>
-            <h3>Web</h3>
+            <div class="card-title"><svg aria-hidden="true"><use href="#i-globe" /></svg><h3>Web</h3></div>
             <p>Your whole vault in any modern browser, nothing to install.</p>
             <ul>
               <li><svg><use href="#i-check" /></svg>Import, export and manage vaults</li>
@@ -296,7 +287,6 @@ cR2wM5eH9pL4zQ8vT1nK6gS3jD0bF7aU2mX5yC8hW4tE9rN1o…</pre>
     <section class="section" id="faq">
       <div class="wrap">
         <div class="section-head center reveal">
-          <span class="eyebrow">FAQ</span>
           <h2>Questions, answered.</h2>
         </div>
         <div class="faq">
@@ -328,7 +318,7 @@ cR2wM5eH9pL4zQ8vT1nK6gS3jD0bF7aU2mX5yC8hW4tE9rN1o…</pre>
       <div class="wrap">
         <div class="cta reveal">
           <img class="mark" src="/logo.svg" alt="" width="72" height="72" />
-          <h2>Make your next password <span class="grad-text">your last one to remember.</span></h2>
+          <h2>Make your next password your last one to remember.</h2>
           <p class="lead">Create your VaultSpec account and move your passwords over in minutes.</p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="/app/">Get started <svg><use href="#i-arrow" /></svg></a>
