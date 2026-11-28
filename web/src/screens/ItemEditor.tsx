@@ -12,6 +12,9 @@ import type { Item, NewFile } from '../lib/store'
 import { Button, Confirm, ErrorText, IconButton, ItemIcon, PasswordInput, Toggle, useOutside, useToast } from '../ui/kit'
 import { fileIcon } from './ItemDetail'
 import { ScanQrModal } from '../ui/ScanQr'
+import { keysProblem, variablesOf, withVariables } from '../lib/env'
+import { cleaned, editable as editableVariables, EnvVariablesEditor } from './EnvVariables'
+import type { EditableVariable } from './EnvVariables'
 
 const GEN_KEYS = new Set(['password', 'credential', 'passphrase'])
 
@@ -31,6 +34,7 @@ export function ItemEditor({ item, type, onCancel, onSaved, onDeleted }: {
   const [notes, setNotes] = useState(base.notes ?? '')
   const [favorite, setFavorite] = useState(!!base.favorite)
   const [fields, setFields] = useState<CustomField[]>(base.fields ?? [])
+  const [variables, setVariables] = useState<EditableVariable[]>(() => editableVariables(variablesOf(base)))
   const [kept, setKept] = useState<Attachment[]>(base.attachments ?? [])
   const [added, setAdded] = useState<NewFile[]>([])
   const [vaultId, setVaultId] = useState(() => item?.vaultId
@@ -72,9 +76,12 @@ export function ItemEditor({ item, type, onCancel, onSaved, onDeleted }: {
       ...fields.filter((f) => f.kind === 'totp').map((f) => [f.label || 'One-Time Password', f.value] as const),
     ].map(([label, v]) => [label, totpProblem(v)] as const).find(([, problem]) => problem)
     if (badTotp) return setError(`${badTotp[0]}: ${badTotp[1]}`)
+    const badKeys = editType === 'environment' ? keysProblem(variables.map((v) => v.key)) : null
+    if (badKeys) return setError(badKeys)
     setWorking(true); setError(null)
     try {
-      const payload: Payload = { ...base, title: title.trim(), favorite }
+      let payload: Payload = { ...base, title: title.trim(), favorite }
+      if (editType === 'environment') payload = withVariables(payload, cleaned(variables))
       for (const s of specs) {
         const v = values[s.key] ?? ''
         if (v.trim()) payload[s.key] = s.kind === 'multiline' || s.kind === 'concealed_multiline' ? v : v.trim()
@@ -157,6 +164,8 @@ export function ItemEditor({ item, type, onCancel, onSaved, onDeleted }: {
             ) : null}
           </div>
         ) : null}
+
+        {editType === 'environment' ? <EnvVariablesEditor rows={variables} onChange={setVariables} /> : null}
 
         {['', ...sectionNames].map((section) => {
           const inSection = fields.filter((f) => (f.section ?? '').trim() === section)
