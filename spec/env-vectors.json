@@ -322,6 +322,32 @@
   {
    "ref": "vs://Work/%ZZ/x",
    "error": "bad_encoding"
+  },
+  {
+   "ref": "vs://Work/%FF/x",
+   "error": "bad_encoding"
+  },
+  {
+   "ref": "vs://Work/%E2%82/x",
+   "error": "bad_encoding"
+  },
+  {
+   "ref": "vs://Work/%C0%80/x",
+   "error": "bad_encoding"
+  },
+  {
+   "ref": "vs://Work/%-1/x",
+   "error": "bad_encoding"
+  },
+  {
+   "ref": "vs://Work/100%/x",
+   "error": "bad_encoding"
+  },
+  {
+   "ref": "vs://Work/caf%C3%A9 a+b/x",
+   "vault": "Work",
+   "item": "café a+b",
+   "field": "x"
   }
  ],
  "reference_writing": [

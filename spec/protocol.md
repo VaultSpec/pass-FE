@@ -220,6 +220,7 @@ file whose values may be references; it's safe to commit, and `vsp run` resolves
 
 - Split on `/` into exactly three non-empty parts, then percent-decode each (`%XX`, UTF-8). Writers encode `%`,
   `/`, `?` and `#` in names; readers accept everything else, spaces included, as typed.
+  An incomplete or non-hex escape, or bytes that aren't valid UTF-8, make the reference invalid (`bad_encoding`).
 - **Vault:** the vault whose ID equals the part, else whose name equals it ignoring case. **Item:** in that vault,
   the item whose ID equals the part, else whose `title` equals it ignoring case.
 - **Field**, tried in this order, first stage with a match wins: an Environment variable whose `key` equals the
