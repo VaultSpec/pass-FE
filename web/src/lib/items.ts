@@ -21,7 +21,7 @@ export interface FieldSpec { key: string; label: string; kind: FieldKind }
 export type ItemType =
   | 'login' | 'password' | 'note' | 'api_credential' | 'card' | 'identity' | 'bank_account' | 'wifi' | 'ssh_key'
   | 'database' | 'server' | 'software_license' | 'crypto_wallet' | 'email_account' | 'passport' | 'driver_license'
-  | 'membership' | 'one_time_code'
+  | 'membership' | 'one_time_code' | 'environment'
 
 const f = (key: string, label: string, kind: FieldKind = 'text'): FieldSpec => ({ key, label, kind })
 
@@ -44,6 +44,7 @@ export const TYPES: Record<ItemType, { label: string; fields: FieldSpec[] }> = {
   driver_license: { label: 'Driver License', fields: [f('full_name', 'Full Name'), f('license_number', 'License Number'), f('license_class', 'Class'), f('authority', 'Issuing Authority'), f('expires', 'Expires', 'date')] },
   membership: { label: 'Membership', fields: [f('organization', 'Organization'), f('member_name', 'Member Name'), f('member_id', 'Member ID'), f('pin', 'PIN', 'concealed'), f('expires', 'Expires', 'date')] },
   one_time_code: { label: 'One-Time Code', fields: [f('issuer', 'Issuer'), f('username', 'Account'), f('totp', 'One-Time Password', 'totp')] },
+  environment: { label: 'Environment', fields: [f('project', 'Project'), f('stage', 'Stage')] },
 }
 
 export const ALL_TYPES = Object.keys(TYPES) as ItemType[]
@@ -53,7 +54,7 @@ export const NEW_ITEM_GROUPS: [string, ItemType[]][] = [
   ['Popular', ['login', 'password', 'note', 'one_time_code', 'api_credential']],
   ['Finance', ['card', 'bank_account', 'crypto_wallet']],
   ['Identity', ['identity', 'passport', 'driver_license', 'membership']],
-  ['Infrastructure', ['server', 'database', 'ssh_key', 'wifi', 'email_account', 'software_license']],
+  ['Infrastructure', ['server', 'database', 'ssh_key', 'environment', 'wifi', 'email_account', 'software_license']],
 ]
 
 export interface CustomField { id: string; label: string; kind: string; value: string; section?: string; [k: string]: unknown }
@@ -109,6 +110,11 @@ export function subtitle(p: Payload): string {
     case 'membership': return text(p, 'organization')
     case 'one_time_code': return text(p, 'username') || text(p, 'issuer')
     case 'software_license': return text(p, 'version') || text(p, 'licensed_to')
+    case 'environment': {
+      const keys = new Set(Array.isArray(p.variables)
+        ? (p.variables as { key?: unknown }[]).filter((v) => v && typeof v.key === 'string' && v.key).map((v) => v.key) : [])
+      return [text(p, 'stage'), keys.size ? `${keys.size} variable${keys.size === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')
+    }
     default: return ''
   }
 }

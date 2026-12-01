@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowLeft, Download, ExternalLink, Eye, EyeOff, FileText, FolderInput, Image, KeyRound, Paperclip, Pencil, Star, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Braces, Download, ExternalLink, Eye, EyeOff, FileText, FolderInput, Image, KeyRound, Paperclip, Pencil, Star, Trash2, X } from 'lucide-react'
 import {
   displayTitle, formatBytes, formatCode, groupCardNumber, host, isSecret, kindOf, parseTotp, passkeysOf, sections, text, totpCode,
   totpRemaining, TYPES, typeLabel, typeOf,
@@ -11,6 +11,7 @@ import type { Item } from '../lib/store'
 import { saveBlob } from '../lib/export'
 import { Confirm, CopyButton, ErrorText, IconButton, ItemIcon, Spinner, useCopy, useToast } from '../ui/kit'
 import { MoveItemModal } from './Vaults'
+import { variablesOf, writeDotEnv, writeReference } from '../lib/env'
 
 export function ItemDetail({ item, onBack, onEdit, onMoved }: { item: Item; onBack: () => void; onEdit: () => void; onMoved: (i: Item) => void }) {
   const store = useStore()
@@ -61,6 +62,8 @@ export function ItemDetail({ item, onBack, onEdit, onMoved }: { item: Item; onBa
             </div>
           ) : null}
 
+          {type === 'environment' ? <Variables item={item} vaultName={vault?.name ?? ''} /> : null}
+
           {passkeysOf(p).length ? <Passkeys item={item} canEdit={canEdit} /> : null}
 
           {groups.map(([name, fields]) => (
@@ -106,15 +109,40 @@ function Websites({ urls }: { urls: string[] }) {
   ))
 }
 
-function ValueRow({ label, kind, value, cardNumber, display: displayOverride, title, more, onMore }: {
+/** An Environment's variables, each with a vs:// reference to copy. */
+function Variables({ item, vaultName }: { item: Item; vaultName: string }) {
+  const copy = useCopy()
+  const vars = variablesOf(item.payload)
+  const ref = (key: string) => writeReference({ vault: vaultName, item: displayTitle(item.payload), field: key })
+  return (
+    <div className="section" style={{ gap: 8 }}>
+      <div className="group-title">Variables</div>
+      <div className="group">
+        {vars.length ? vars.map((v) => (
+          <ValueRow key={v.key} label={v.key} kind={v.secret ? 'concealed' : 'text'} value={v.value} mono
+            after={<IconButton label={`Copy reference ${ref(v.key)}`} onClick={() => copy(ref(v.key), 'Reference copied')}><Braces size={15} strokeWidth={1.75} /></IconButton>} />
+        )) : <div className="field-row muted small">No variables yet. Edit to add some, or import a .env file.</div>}
+      </div>
+      {vars.length ? (
+        <button type="button" className="link-btn small" style={{ alignSelf: 'flex-start' }}
+          onClick={() => copy(writeDotEnv(vars.map((v) => [v.key, ref(v.key)])), '.env.vsp copied')}>
+          Copy as .env.vsp (references only, safe to commit)
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+function ValueRow({ label, kind, value, cardNumber, display: displayOverride, title, more, onMore, mono: monoAlways, after }: {
   label: string; kind: FieldKind; value: string; cardNumber?: boolean; display?: string; title?: string; more?: number; onMore?: () => void
+  mono?: boolean; after?: ReactNode
 }) {
   const [shown, setShown] = useState(false)
   const copy = useCopy()
   if (kind === 'totp') return <TotpRow label={label} value={value} />
   const secret = isSecret(kind)
   const display = secret && !shown ? '•'.repeat(Math.min(14, Math.max(8, value.length))) : cardNumber ? groupCardNumber(value) : (displayOverride ?? value)
-  const mono = secret && shown || kind === 'number'
+  const mono = secret && shown || kind === 'number' || (!!monoAlways && (!secret || shown))
   let extra: ReactNode = null
   if (kind === 'url') {
     const href = value.includes('://') ? value : `https://${value}`
@@ -132,6 +160,7 @@ function ValueRow({ label, kind, value, cardNumber, display: displayOverride, ti
         {more ? <button type="button" className="more-count" onClick={onMore}>+{more}</button> : null}
         {secret ? <IconButton label={shown ? 'Hide' : 'Reveal'} onClick={() => setShown(!shown)}>{shown ? <EyeOff size={15} strokeWidth={1.75} /> : <Eye size={15} strokeWidth={1.75} />}</IconButton> : null}
         {extra}
+        {after}
         <CopyButton value={value} what={`${label} copied`} />
       </div>
     </div>

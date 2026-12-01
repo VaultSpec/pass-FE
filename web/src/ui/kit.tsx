@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  AlertCircle, Briefcase, Building2, Check, Code2, Copy, CreditCard, Database, Eye, EyeOff, FileKey2, FileText, Folder,
+  AlertCircle, Braces, Briefcase, Building2, Check, Code2, Copy, CreditCard, Database, Eye, EyeOff, FileKey2, FileText, Folder,
   Gem, Globe, Home, IdCard, Key, KeyRound, Landmark, Lock, Mail, Plane, Server, Shield, ShoppingBag, Star, StickyNote, Timer,
   Ticket, User, Users, Wallet, Wifi, X,
 } from 'lucide-react'
@@ -60,6 +60,7 @@ export const TYPE_ICON: Record<ItemType, { icon: LucideIcon; tint: string }> = {
   driver_license: { icon: IdCard, tint: '#4ADE80' },
   membership: { icon: Gem, tint: '#FB7185' },
   one_time_code: { icon: Timer, tint: '#5EEAD4' },
+  environment: { icon: Braces, tint: '#86EFAC' },
 }
 
 export function TypeDisc({ type, size = 28 }: { type: ItemType | null; size?: number }) {

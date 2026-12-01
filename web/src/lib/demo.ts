@@ -37,6 +37,12 @@ const ITEMS: [string, Payload][] = [
   ['v-personal', { type: 'identity', title: 'Me', full_name: 'Demo User', email: EMAIL, phone: '+1 555 0100' }],
   ['v-personal', { type: 'one_time_code', title: 'Discord', issuer: 'Discord', username: 'demo#2026',
                    totp: 'otpauth://totp/Discord:demo?secret=MFRGGZDFMZTWQ2LK&issuer=Discord' }],
+  ['v-work', { type: 'environment', title: 'Acme API', project: 'acme-api', stage: 'development', variables: [
+    { key: 'DATABASE_URL', value: 'postgres://acme:demo-pg-pass@localhost:5432/acme', secret: true },
+    { key: 'STRIPE_SECRET_KEY', value: 'sk_test_demo_51Hx', secret: true },
+    { key: 'PORT', value: '3000', secret: false },
+    { key: 'NODE_ENV', value: 'development', secret: false },
+  ] }],
   ['v-work', { type: 'login', title: 'Slack', username: 'demo@acme.dev', password: 'Ship-it-Friday-9', urls: ['https://acme.slack.com'],
                favorite: true, totp: 'otpauth://totp/Slack:demo?secret=GEZDGNBVGY3TQOJQ&issuer=Slack' }],
   ['v-work', { type: 'login', title: 'AWS Console', username: 'demo-admin', password: 'Cloud-Demo-Root-1', urls: ['https://aws.amazon.com'],
