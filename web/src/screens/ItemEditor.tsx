@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
 import type { DragEvent } from 'react'
-import { ArrowLeft, Dices, Minus, Plus, QrCode, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Dices, Minus, Plus, QrCode, Sparkles, Trash2, X } from 'lucide-react'
 import { ATTACHMENT_MAX_BYTES } from '../crypto/vsp'
 import {
-  CUSTOM_KINDS, FIELD_KIND_LABEL, formatBytes, generatePassword, isSecret, kindOf, newPayload, otpauthLabel, strength, totpProblem, TYPES,
+  CUSTOM_KINDS, FIELD_KIND_LABEL, formatBytes, generatePassword, generatePin, generateUsername, isSecret, kindOf, newPayload, otpauthLabel, strength, totpProblem, TYPES,
   typeOf,
 } from '../lib/items'
-import type { Attachment, CustomField, FieldKind, ItemType, Payload } from '../lib/items'
+import type { Attachment, CustomField, FieldKind, ItemType, Payload, UsernameOptions } from '../lib/items'
 import { Failure, useStore } from '../lib/store'
 import type { Item, NewFile } from '../lib/store'
 import { Button, Confirm, ErrorText, IconButton, ItemIcon, PasswordInput, Toggle, useOutside, useToast } from '../ui/kit'
@@ -17,6 +17,20 @@ import { cleaned, editable as editableVariables, EnvVariablesEditor } from './En
 import type { EditableVariable } from './EnvVariables'
 
 const GEN_KEYS = new Set(['password', 'credential', 'passphrase'])
+type Generate = 'password' | 'username' | 'pin'
+const generatorFor = (type: ItemType, key: string): Generate | undefined =>
+  GEN_KEYS.has(key) ? 'password' : key === 'pin' ? 'pin' : key === 'username' && type !== 'one_time_code' ? 'username' : undefined
+
+/** The Generator screen's last choices, so the editor's buttons make the same kind of username or PIN. */
+function generatorPref<T>(key: string, fallback: T): T {
+  try { const v = localStorage.getItem(key); return v == null ? fallback : { ...fallback, ...JSON.parse(v) } } catch { return fallback }
+}
+const newUsername = () => generateUsername(generatorPref<UsernameOptions>('vsp.web.gen.username', { words: 2, separator: '', capitalize: true, digits: true }))
+const newPin = () => {
+  let n = 6
+  try { n = Number(JSON.parse(localStorage.getItem('vsp.web.gen.pin') ?? '6')) } catch { /* default */ }
+  return generatePin(Number.isInteger(n) && n >= 3 && n <= 16 ? n : 6)
+}
 
 export function ItemEditor({ item, type, prefill, onCancel, onSaved, onDeleted }: {
   item: Item | null; type: ItemType; prefill?: Partial<Payload>; onCancel: () => void; onSaved: (i: Item) => void; onDeleted: () => void
@@ -144,7 +158,7 @@ export function ItemEditor({ item, type, prefill, onCancel, onSaved, onDeleted }
             {specs.map((s) => (
               <label key={s.key}>
                 <span className="label">{s.label}</span>
-                <FieldInput kind={s.kind} value={values[s.key] ?? ''} onChange={(v) => set(s.key, v)} generate={GEN_KEYS.has(s.key)} onScanned={scanned} />
+                <FieldInput kind={s.kind} value={values[s.key] ?? ''} onChange={(v) => set(s.key, v)} generate={generatorFor(type, s.key)} onScanned={scanned} />
               </label>
             ))}
             {editType === 'login' ? (
@@ -181,7 +195,7 @@ export function ItemEditor({ item, type, prefill, onCancel, onSaved, onDeleted }
                       <span className="badge" style={{ flex: 'none' }}>{FIELD_KIND_LABEL[kindOf(f.kind)]}</span>
                       <IconButton label="Remove field" onClick={() => setFields((fs) => fs.filter((x) => x.id !== f.id))}><X size={17} /></IconButton>
                     </div>
-                    <FieldInput kind={kindOf(f.kind)} value={f.value} generate={kindOf(f.kind) === 'concealed'} onScanned={scanned}
+                    <FieldInput kind={kindOf(f.kind)} value={f.value} generate={kindOf(f.kind) === 'concealed' ? 'password' : undefined} onScanned={scanned}
                       onChange={(v) => setFields((fs) => fs.map((x) => (x.id === f.id ? { ...x, value: v } : x)))} />
                   </div>
                 ))}
@@ -237,7 +251,7 @@ export function ItemEditor({ item, type, prefill, onCancel, onSaved, onDeleted }
 }
 
 function FieldInput({ kind, value, onChange, generate, onScanned }: {
-  kind: FieldKind; value: string; onChange: (v: string) => void; generate?: boolean; onScanned?: (link: string) => void
+  kind: FieldKind; value: string; onChange: (v: string) => void; generate?: Generate; onScanned?: (link: string) => void
 }) {
   const store = useStore()
   const [scanning, setScanning] = useState(false)
@@ -258,12 +272,20 @@ function FieldInput({ kind, value, onChange, generate, onScanned }: {
     return (
       <div>
         <PasswordInput value={value} onChange={onChange} autoComplete="new-password"
-          extra={generate ? <IconButton label="Generate password" onClick={() => {
-            const password = generatePassword(20, { digits: true, symbols: true })
-            onChange(password)
-            void store.rememberGenerated(password)
+          extra={generate ? <IconButton label={generate === 'pin' ? 'Generate PIN' : 'Generate password'} onClick={() => {
+            const secret = generate === 'pin' ? newPin() : generatePassword(20, { digits: true, symbols: true })
+            onChange(secret)
+            void store.rememberGenerated(secret)
           }}><Dices size={17} /></IconButton> : null} />
-        {generate && value ? <div className="strength" data-s={s.score} title={s.label}><i /><i /><i /><i /></div> : null}
+        {generate === 'password' && value ? <div className="strength" data-s={s.score} title={s.label}><i /><i /><i /><i /></div> : null}
+      </div>
+    )
+  }
+  if (generate === 'username') {
+    return (
+      <div className="row" style={{ gap: 6 }}>
+        <input className="input" value={value} onChange={(e) => onChange(e.target.value)} spellCheck={false} autoComplete="off" />
+        <IconButton label="Generate username" onClick={() => onChange(newUsername())}><Sparkles size={17} /></IconButton>
       </div>
     )
   }

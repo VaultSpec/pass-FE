@@ -469,6 +469,41 @@ button.group-row:hover { background: var(--raised); }
   padding: 26px 18px; border-radius: var(--r-md);
   background: var(--well); border: 1px solid var(--outline);
 }
+/* Password / Username / PIN switcher: a pill track with a raised active tab */
+.gen-modes {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px;
+  border-radius: 999px; background: var(--well); border: 1px solid var(--outline);
+}
+.gen-modes button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border-radius: 999px;
+  font-size: 14px; font-weight: 600; color: var(--muted); transition: color 0.15s, background-color 0.15s, box-shadow 0.15s;
+}
+.gen-modes button:hover { color: var(--text); }
+.gen-modes button[aria-selected="true"] {
+  color: var(--text); background: var(--surface);
+  box-shadow: 0 1px 0 var(--highlight) inset, 0 1px 3px rgba(0, 0, 0, 0.25), 0 0 0 1px var(--outline);
+}
+.gen-modes button[aria-selected="true"] svg { color: var(--accent-text); }
+
+.gen-output { animation: gen-in 0.22s ease-out; }
+.gen-username { font-weight: 650; letter-spacing: -0.01em; word-break: break-word; }
+
+/* PIN: one tile per digit */
+.gen-pin {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+  padding: 22px 14px; border-radius: var(--r-md); background: var(--well); border: 1px solid var(--outline);
+}
+.gen-pin span {
+  width: 44px; height: 56px; display: grid; place-items: center; border-radius: 12px;
+  font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums;
+  background: var(--surface); border: 1px solid var(--outline);
+  box-shadow: 0 1px 0 var(--highlight) inset, 0 2px 6px -3px rgba(0, 0, 0, 0.4);
+  animation: gen-digit 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes gen-in { from { opacity: 0; transform: translateY(3px); } }
+@keyframes gen-digit { from { opacity: 0; transform: translateY(8px) scale(0.92); } }
+@media (prefers-reduced-motion: reduce) { .gen-output, .gen-pin span { animation: none; } }
+.gen-option { padding-block: 10px; }
 .gen-meta { display: flex; align-items: center; gap: var(--s3); }
 .gen-meta .strength { margin: 0; width: 120px; flex: none; }
 .gen-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
@@ -497,6 +532,9 @@ button.group-row:hover { background: var(--raised); }
   .gen-actions .btn { flex: 1 1 auto; }
   .gen-entry { flex-wrap: wrap; }
   .gen-entry-actions { margin-left: auto; }
+  .gen-pin { gap: 5px; padding-inline: 8px; }
+  .gen-pin span { width: 30px; height: 44px; font-size: 20px; border-radius: 9px; }
+  .gen-option { flex-wrap: wrap; row-gap: 8px; }
 }
 
 .meter { height: 8px; border-radius: 4px; background: var(--raised); overflow: hidden; }

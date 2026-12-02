@@ -95,7 +95,7 @@ export function Home() {
     <Codes onMenu={() => setSidebarOpen(true)} onOpen={(i) => { setEditing(null); setSelectedId(i.id); go('vault') }}
       onAdd={() => { go('vault'); startNew('one_time_code') }} />
   ) : route === 'generator' ? <Generator onMenu={() => setSidebarOpen(true)}
-      onSave={(password) => { go('vault'); setSelectedId(null); setEditing({ item: null, type: 'login', prefill: { password } }) }} />
+      onSave={(prefill) => { go('vault'); setSelectedId(null); setEditing({ item: null, type: 'login', prefill }) }} />
     : route === 'settings' ? <Settings onMenu={() => setSidebarOpen(true)} onManageVaults={() => setManaging(true)} />
       : route === 'import' ? <ImportPage onMenu={() => setSidebarOpen(true)} onDone={(vault) => { store.selectVault(vault); go('vault') }} />
         : route === 'export' ? <ExportPage onMenu={() => setSidebarOpen(true)} />
@@ -306,7 +306,7 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
         <button className="side-item" aria-current={route === 'codes'} onClick={() => onGo('codes')}>
           <Timer size={15} strokeWidth={1.75} />One-Time Codes<span className="count">{inVault.filter((i) => totpsOf(i.payload).length).length || ''}</span>
         </button>
-        <button className="side-item" aria-current={route === 'generator'} onClick={() => onGo('generator')}><RectangleEllipsis size={15} strokeWidth={1.75} />Password Generator</button>
+        <button className="side-item" aria-current={route === 'generator'} onClick={() => onGo('generator')}><RectangleEllipsis size={15} strokeWidth={1.75} />Generator</button>
         <button className="side-item" aria-current={route === 'import'} onClick={() => onGo('import')}><Download size={15} strokeWidth={1.75} />Import</button>
         <button className="side-item" aria-current={route === 'export'} onClick={() => onGo('export')}><Upload size={15} strokeWidth={1.75} />Export</button>
       </nav>

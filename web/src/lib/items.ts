@@ -265,6 +265,73 @@ export function generatePassword(length: number, opts: { digits: boolean; symbol
   }
 }
 
+/** A uniformly random integer in [0, n), from the browser's secure random source. */
+function randomInt(n: number): number {
+  const limit = Math.floor(0x1_0000_0000 / n) * n
+  for (;;) {
+    const v = crypto.getRandomValues(new Uint32Array(1))[0]
+    if (v < limit) return v % n
+  }
+}
+const pickOne = <T,>(list: readonly T[]) => list[randomInt(list.length)]
+
+// ─── Username generator ──────────────────────────────────────────────────────
+
+const ADJECTIVES = [
+  'amber', 'arctic', 'astral', 'atomic', 'azure', 'blazing', 'bold', 'brave', 'brisk', 'cobalt', 'cosmic', 'crimson', 'crystal', 'cyber',
+  'dapper', 'daring', 'dusky', 'electric', 'ember', 'epic', 'feral', 'fierce', 'frosty', 'fuzzy', 'galactic', 'gilded', 'glitchy', 'golden',
+  'hidden', 'hyper', 'icy', 'indigo', 'iron', 'jade', 'jolly', 'kinetic', 'lucky', 'lunar', 'magnetic', 'mellow', 'midnight', 'mighty',
+  'mystic', 'neon', 'nimble', 'noble', 'nova', 'obsidian', 'orbital', 'pixel', 'plasma', 'polar', 'prism', 'quantum', 'quiet', 'radiant',
+  'rapid', 'retro', 'rogue', 'royal', 'rusty', 'savage', 'scarlet', 'shadow', 'silent', 'silver', 'sly', 'solar', 'sonic', 'spicy',
+  'stellar', 'stormy', 'swift', 'teal', 'thunder', 'turbo', 'twilight', 'ultra', 'velvet', 'vivid', 'wild', 'wired', 'witty', 'zen', 'zesty',
+] as const
+const NOUNS = [
+  'alpaca', 'anchor', 'arrow', 'badger', 'beacon', 'bison', 'blade', 'bolt', 'cactus', 'cipher', 'comet', 'condor', 'coyote', 'cobra',
+  'dragon', 'drift', 'echo', 'falcon', 'ferret', 'fox', 'galaxy', 'gecko', 'ghost', 'glacier', 'griffin', 'harbor', 'hawk', 'heron',
+  'jaguar', 'jet', 'koala', 'kraken', 'lynx', 'mango', 'meteor', 'monk', 'moose', 'nebula', 'ninja', 'nomad', 'octopus', 'orbit', 'otter',
+  'owl', 'panda', 'panther', 'parrot', 'phoenix', 'pilot', 'pixel', 'puma', 'quasar', 'raccoon', 'ranger', 'raven', 'rocket', 'ronin',
+  'sage', 'samurai', 'shark', 'sparrow', 'specter', 'sphinx', 'squid', 'storm', 'tiger', 'titan', 'toucan', 'vertex', 'viper', 'voyager',
+  'walrus', 'wizard', 'wolf', 'yeti', 'zebra', 'zephyr',
+] as const
+
+export interface UsernameOptions { words: 2 | 3; separator: '' | '_' | '.' | '-'; capitalize: boolean; digits: boolean }
+
+/** A memorable handle like NeonFalcon42 or silent_quantum_otter. */
+export function generateUsername(o: UsernameOptions): string {
+  for (;;) {
+    const words = o.words === 3 ? [pickOne(ADJECTIVES), pickOne(ADJECTIVES), pickOne(NOUNS)] : [pickOne(ADJECTIVES), pickOne(NOUNS)]
+    if (new Set(words).size !== words.length) continue
+    const cased = words.map((w) => o.capitalize ? w[0].toUpperCase() + w.slice(1) : w)
+    const number = o.digits ? String(randomInt(o.words === 3 ? 90 : 900) + (o.words === 3 ? 10 : 100)) : ''
+    return cased.join(o.separator) + (number ? (o.separator && !o.capitalize ? o.separator : '') + number : '')
+  }
+}
+
+// ─── PIN generator ───────────────────────────────────────────────────────────
+
+const COMMON_PINS = new Set(['1212', '1004', '2000', '6969', '1122', '1313', '2001', '1010', '2580', '0852', '1379', '9731', '5683',
+  '121212', '112233', '123123', '159753', '147258', '258369', '102030', '696969', '131313', '252525', '520520', '789456', '000007'])
+
+/** True for PINs people guess first: repeats, runs (1234, 9876), mirrored or common ones, and birth years. */
+export function isWeakPin(pin: string): boolean {
+  const d = [...pin].map(Number)
+  if (new Set(d).size <= Math.max(1, Math.floor(pin.length / 3))) return true
+  const steps = d.slice(1).map((x, i) => (x - d[i] + 10) % 10)
+  if (steps.every((x) => x === 1) || steps.every((x) => x === 9)) return true
+  if (COMMON_PINS.has(pin)) return true
+  const half = pin.length / 2
+  if (pin.length % 2 === 0 && pin.slice(0, half) === pin.slice(half)) return true
+  if (pin.length === 4 && /^(19|20)\d\d$/.test(pin)) return true
+  return false
+}
+
+export function generatePin(length: number): string {
+  for (;;) {
+    const pin = Array.from({ length }, () => String(randomInt(10))).join('')
+    if (length < 4 || !isWeakPin(pin)) return pin
+  }
+}
+
 export function strength(pw: string): { score: 0 | 1 | 2 | 3 | 4; label: string } {
   if (!pw) return { score: 0, label: '' }
   let pool = 0
