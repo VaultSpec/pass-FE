@@ -39,6 +39,7 @@ export interface NewFile { id: string; name: string; mime: string; data: Uint8Ar
 export type Phase =
   | { name: 'signIn' }
   | { name: 'verify'; email: string; totp: boolean }
+  | { name: 'approve'; email: string; number: number; requestId: string; pollToken: string; expiresAt: string }
   | { name: 'recoveryKit'; recoveryKey: string }
   | { name: 'unlock'; mode: Account['unlock_mode']; previous: boolean }
   | { name: 'unlocked' }
@@ -159,12 +160,42 @@ class PassStore {
     this.changed()
   }
 
+  /** Password first; then approval on the user's phone if they have one set up, or a code. */
   async signIn(email: string, password: string) {
-    const { status } = await cloud.login(email.trim(), password)
+    const result = await cloud.login(email.trim(), password, true)
     this.pending = { password }
     this.email = email.trim()
-    this.phase = { name: 'verify', email: this.email, totp: status === 'totp_required' }
+    this.phase = result.status === 'approval_pending'
+      ? { name: 'approve', email: this.email, number: result.number, requestId: result.requestId, pollToken: result.pollToken, expiresAt: result.expiresAt }
+      : { name: 'verify', email: this.email, totp: result.status === 'totp_required' }
     this.changed()
+  }
+
+  /** Sends a fresh request to the phone. */
+  async requestApprovalAgain() {
+    const password = this.pending.password
+    if (!password) return this.backToSignIn()
+    await this.signIn(this.email, password)
+  }
+
+  /** From the approval screen: an emailed or authenticator code instead. */
+  async useCodeInstead() {
+    const password = this.pending.password
+    if (!password) return this.backToSignIn()
+    const result = await cloud.login(this.email, password)
+    this.phase = { name: 'verify', email: this.email, totp: result.status === 'totp_required' }
+    this.changed()
+  }
+
+  /** Asks whether the phone has answered. True once signed in; throws if it was denied or expired. */
+  async checkApproval(): Promise<boolean> {
+    const phase = this.phase
+    const password = this.pending.password
+    if (phase.name !== 'approve' || !password) return false
+    const result = await cloud.approval(phase.requestId, phase.pollToken)
+    if (result.status !== 'approved') return false
+    await this.finishSignIn(result, password)
+    return true
   }
 
   async createCloudAccount(email: string, password: string) {
@@ -188,7 +219,11 @@ class PassStore {
   async verify(code: string) {
     const password = this.pending.password
     if (!password) return this.backToSignIn()
-    const tokens = await cloud.verify(this.email, password, code.trim())
+    await this.finishSignIn(await cloud.verify(this.email, password, code.trim()), password)
+  }
+
+  /** After the second step: a Pass session, then the vault. */
+  private async finishSignIn(tokens: { accessToken: string; refreshToken: string }, password: string) {
     this.cloudRefresh = tokens.refreshToken
     const result = await this.api.signIn(tokens.accessToken)
     this.email = result.email

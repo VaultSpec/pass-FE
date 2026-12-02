@@ -584,3 +584,13 @@ button.set-row:hover { background: var(--raised); }
   .tf-setup { flex-direction: column; align-items: stretch; }
   .tf-qr { align-self: center; }
 }
+
+/* Sign-in approval on a phone */
+.approve-number {
+  font-size: 72px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; text-align: center; font-variant-numeric: tabular-nums;
+  padding: 28px 0; border-radius: var(--r-md); background: var(--well); border: 1px solid var(--outline);
+}
+.approve-wait { display: flex; align-items: center; justify-content: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.approve-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-text); animation: approve-pulse 1.4s ease-in-out infinite; }
+@keyframes approve-pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .approve-dot { animation: none; } }

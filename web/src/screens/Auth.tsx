@@ -77,6 +77,57 @@ export function VerifyCode({ email, totp }: { email: string; totp: boolean }) {
   return <CodeDigits key={String(totp)} email={email} totp={totp} onRecovery={() => setRecovery(true)} />
 }
 
+/** Waiting for the phone: the user picks this number in VaultSpec Authenticator. */
+export function ApproveSignIn({ email, number, requestId, expiresAt }: { email: string; number: number; requestId: string; expiresAt: string }) {
+  const [problem, setProblem] = useState<string | null>(null)
+  const [left, setLeft] = useState(() => Math.max(0, Math.round((Date.parse(expiresAt) - Date.now()) / 1000)))
+  const { working, error, run } = useAction()
+
+  useEffect(() => {
+    setProblem(null)
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    const check = async () => {
+      try {
+        if (await passStore.checkApproval()) return
+      } catch (e) {
+        // Signed-in errors after approval (e.g. unlocking) and denials both end the wait
+        if (!stopped) setProblem((e as Error).message)
+        return
+      }
+      if (!stopped) timer = setTimeout(check, 2000)
+    }
+    timer = setTimeout(check, 1500)
+    const tick = setInterval(() => setLeft(Math.max(0, Math.round((Date.parse(expiresAt) - Date.now()) / 1000))), 1000)
+    return () => { stopped = true; clearTimeout(timer); clearInterval(tick) }
+  }, [requestId, expiresAt])
+
+  const expired = left === 0 && !problem
+  return (
+    <AuthFrame title={problem || expired ? 'Not approved' : 'Approve on your phone'}
+      subtitle={problem || expired
+        ? (problem ?? 'The request expired before it was approved.')
+        : <>Open the notification from <b style={{ color: 'var(--text)' }}>VaultSpec Authenticator</b> and tap this number to sign in as <b style={{ color: 'var(--text)' }}>{email}</b>.</>}
+      foot={<button className="link-btn" onClick={() => passStore.backToSignIn()}><ArrowLeft size={14} style={{ verticalAlign: -2 }} /> Use a different account</button>}>
+      <div className="stack" style={{ gap: 18 }}>
+        {problem || expired ? (
+          <Button size="lg" block working={working} onClick={() => run(() => passStore.requestApprovalAgain())}>Send a New Request</Button>
+        ) : (
+          <>
+            <div className="approve-number" aria-label={`Number ${number}`}>{number}</div>
+            <p className="hint approve-wait" aria-live="polite"><span className="approve-dot" aria-hidden="true" />Waiting for your phone · {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</p>
+          </>
+        )}
+        <ErrorText>{error}</ErrorText>
+        <p className="hint" style={{ textAlign: 'center' }}>
+          {problem || expired ? 'Or ' : 'No notification? Open VaultSpec Authenticator, or '}
+          <button type="button" className="link-btn" onClick={() => run(() => passStore.useCodeInstead())}>use a code instead</button>
+        </p>
+      </div>
+    </AuthFrame>
+  )
+}
+
 /** Signing in with a recovery code when the authenticator app isn't to hand. */
 function RecoveryCodeSignIn({ onBack }: { onBack: () => void }) {
   const [code, setCode] = useState('')
