@@ -21,8 +21,13 @@ export default defineConfig({
       '/cloud': { target: CLOUD, changeOrigin: true, rewrite: (p) => p.replace(/^\/cloud/, '/v1') },
     },
   },
-  // Two pages: the landing page at / and the web app at /app/
-  build: { rollupOptions: { input: { landing: 'index.html', app: 'app/index.html' } } },
+  // vaultspec.me serves the company page (/), the Pass page (/pass/) and the privacy policy (/privacy/).
+  // The web app is app/index.html, which Caddy serves at the root of pass.vaultspec.me.
+  build: {
+    rollupOptions: {
+      input: { home: 'index.html', pass: 'pass/index.html', privacy: 'privacy/index.html', app: 'app/index.html' },
+    },
+  },
   worker: { format: 'es' },
   test: { environment: 'node' },
 })
