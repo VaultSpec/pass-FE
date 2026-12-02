@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownUp, ChevronDown, Download, FolderCog, KeyRound, Layers, Lock, Menu, Plus, RefreshCw, Search, Settings as SettingsIcon,
-  Sparkles, Star, Timer, Upload,
+  RectangleEllipsis, Star, Timer, Upload,
 } from 'lucide-react'
 import { ALL_TYPES, displayTitle, matches, subtitle, totpsOf, TYPES } from '../lib/items'
-import type { ItemType } from '../lib/items'
+import type { ItemType, Payload } from '../lib/items'
 import { useStore } from '../lib/store'
 import type { Item } from '../lib/store'
 import { IconButton, ItemIcon, Logo, TYPE_ICON, useOutside, VaultBadge, vaultIcon } from '../ui/kit'
@@ -29,7 +29,7 @@ export function navigate(route: Route) {
   location.hash = route === 'vault' ? '' : `/${route}`
 }
 
-type Editing = { item: Item | null; type: ItemType } | null
+type Editing = { item: Item | null; type: ItemType; prefill?: Partial<Payload> } | null
 
 export function Home() {
   const store = useStore()
@@ -94,7 +94,8 @@ export function Home() {
   const page = route === 'codes' ? (
     <Codes onMenu={() => setSidebarOpen(true)} onOpen={(i) => { setEditing(null); setSelectedId(i.id); go('vault') }}
       onAdd={() => { go('vault'); startNew('one_time_code') }} />
-  ) : route === 'generator' ? <Generator onMenu={() => setSidebarOpen(true)} />
+  ) : route === 'generator' ? <Generator onMenu={() => setSidebarOpen(true)}
+      onSave={(password) => { go('vault'); setSelectedId(null); setEditing({ item: null, type: 'login', prefill: { password } }) }} />
     : route === 'settings' ? <Settings onMenu={() => setSidebarOpen(true)} onManageVaults={() => setManaging(true)} />
       : route === 'import' ? <ImportPage onMenu={() => setSidebarOpen(true)} onDone={(vault) => { store.selectVault(vault); go('vault') }} />
         : route === 'export' ? <ExportPage onMenu={() => setSidebarOpen(true)} />
@@ -135,7 +136,7 @@ export function Home() {
         </section>
         <section className="pane detail-pane" aria-label="Item">
           {editing ? (
-            <ItemEditor key={editing.item?.id ?? `new-${editing.type}`} item={editing.item} type={editing.type}
+            <ItemEditor key={editing.item?.id ?? `new-${editing.type}`} item={editing.item} type={editing.type} prefill={editing.prefill}
               onCancel={() => setEditing(null)}
               onSaved={(saved) => { setEditing(null); setSelectedId(saved.id) }}
               onDeleted={() => { setEditing(null); setSelectedId(null) }} />
@@ -305,7 +306,7 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
         <button className="side-item" aria-current={route === 'codes'} onClick={() => onGo('codes')}>
           <Timer size={15} strokeWidth={1.75} />One-Time Codes<span className="count">{inVault.filter((i) => totpsOf(i.payload).length).length || ''}</span>
         </button>
-        <button className="side-item" aria-current={route === 'generator'} onClick={() => onGo('generator')}><Sparkles size={15} strokeWidth={1.75} />Password Generator</button>
+        <button className="side-item" aria-current={route === 'generator'} onClick={() => onGo('generator')}><RectangleEllipsis size={15} strokeWidth={1.75} />Password Generator</button>
         <button className="side-item" aria-current={route === 'import'} onClick={() => onGo('import')}><Download size={15} strokeWidth={1.75} />Import</button>
         <button className="side-item" aria-current={route === 'export'} onClick={() => onGo('export')}><Upload size={15} strokeWidth={1.75} />Export</button>
       </nav>

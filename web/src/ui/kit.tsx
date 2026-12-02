@@ -184,8 +184,10 @@ export function Modal({ title, onClose, children, footer, wide, dismissable = tr
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
-    const first = ref.current?.querySelector<HTMLElement>('[autofocus], input, textarea, select, button:not(.icon-btn)')
-    first?.focus()
+    // Keep a field React already focused (autoFocus); otherwise start at the first control
+    if (!ref.current?.contains(document.activeElement)) {
+      ref.current?.querySelector<HTMLElement>('[autofocus], input, textarea, select, button:not(.icon-btn)')?.focus()
+    }
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && dismissable) { e.stopPropagation(); onClose() } }
     window.addEventListener('keydown', key)
     return () => { window.removeEventListener('keydown', key); prev?.focus?.() }

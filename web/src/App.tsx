@@ -27,7 +27,7 @@ export function App() {
   let screen
   switch (phase.name) {
     case 'signIn': screen = <SignIn />; break
-    case 'verify': screen = <VerifyCode email={phase.email} />; break
+    case 'verify': screen = <VerifyCode email={phase.email} totp={phase.totp} />; break
     case 'recoveryKit': screen = <RecoveryKit recoveryKey={phase.recoveryKey} />; break
     case 'unlock': screen = <Unlock key={`${phase.mode}${phase.previous}`} mode={phase.mode} previous={phase.previous} />; break
     case 'unlocked': screen = <Home />; break

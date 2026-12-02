@@ -71,7 +71,33 @@ export function SignIn() {
   )
 }
 
-export function VerifyCode({ email }: { email: string }) {
+export function VerifyCode({ email, totp }: { email: string; totp: boolean }) {
+  const [recovery, setRecovery] = useState(false)
+  if (totp && recovery) return <RecoveryCodeSignIn onBack={() => setRecovery(false)} />
+  return <CodeDigits key={String(totp)} email={email} totp={totp} onRecovery={() => setRecovery(true)} />
+}
+
+/** Signing in with a recovery code when the authenticator app isn't to hand. */
+function RecoveryCodeSignIn({ onBack }: { onBack: () => void }) {
+  const [code, setCode] = useState('')
+  const { working, error, run } = useAction()
+  return (
+    <AuthFrame title="Use a recovery code" subtitle="Enter one of the recovery codes you saved when you set up your authenticator app. Each code works once."
+      foot={<button className="link-btn" onClick={onBack}><ArrowLeft size={14} style={{ verticalAlign: -2 }} /> Use the authenticator app</button>}>
+      <form className="stack" style={{ gap: 18 }} onSubmit={(e) => { e.preventDefault(); if (code.trim()) void run(() => passStore.verify(code)) }}>
+        <Field label="Recovery code">
+          <input className="input mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="xxxxx-xxxxx"
+            autoComplete="off" autoCapitalize="none" spellCheck={false} autoFocus />
+        </Field>
+        <ErrorText>{error}</ErrorText>
+        <Button size="lg" block working={working} disabled={!code.trim()}>Sign In</Button>
+        <p className="hint" style={{ textAlign: 'center' }}>Lost your app and your recovery codes? Your data is encrypted, so we can’t restore access for you.</p>
+      </form>
+    </AuthFrame>
+  )
+}
+
+function CodeDigits({ email, totp, onRecovery }: { email: string; totp: boolean; onRecovery: () => void }) {
   const [digits, setDigits] = useState<string[]>(Array(6).fill(''))
   const refs = useRef<(HTMLInputElement | null)[]>([])
   const { working, error, run } = useAction()
@@ -92,7 +118,11 @@ export function VerifyCode({ email }: { email: string }) {
   }
 
   return (
-    <AuthFrame title="Check your email" subtitle={<>We sent a 6-digit code to <b style={{ color: 'var(--text)' }}>{email}</b>.</>}
+    <AuthFrame
+      title={totp ? 'Enter your authenticator code' : 'Check your email'}
+      subtitle={totp
+        ? <>Open the authenticator app you set up for <b style={{ color: 'var(--text)' }}>{email}</b> and enter its 6-digit code.</>
+        : <>We sent a 6-digit code to <b style={{ color: 'var(--text)' }}>{email}</b>.</>}
       foot={<button className="link-btn" onClick={() => passStore.backToSignIn()}><ArrowLeft size={14} style={{ verticalAlign: -2 }} /> Use a different account</button>}>
       <form className="stack" style={{ gap: 18 }} onSubmit={(e) => { e.preventDefault(); if (code.length === 6) void run(() => passStore.verify(code)) }}>
         <div className="code-inputs" onPaste={(e) => { e.preventDefault(); put(0, e.clipboardData.getData('text')) }}>
@@ -106,7 +136,9 @@ export function VerifyCode({ email }: { email: string }) {
         <ErrorText>{error}</ErrorText>
         <Button size="lg" block working={working} disabled={code.length !== 6}>Verify</Button>
         <p className="hint" style={{ textAlign: 'center' }}>
-          {sent ? 'A new code is on its way.' : <>Didn’t get it? <button type="button" className="link-btn" onClick={() => run(async () => { await passStore.resendCode(); setSent(true) })}>Send a new code</button></>}
+          {totp
+            ? <>Don’t have your app? <button type="button" className="link-btn" onClick={onRecovery}>Use a recovery code</button></>
+            : sent ? 'A new code is on its way.' : <>Didn’t get it? <button type="button" className="link-btn" onClick={() => run(async () => { await passStore.resendCode(); setSent(true) })}>Send a new code</button></>}
         </p>
       </form>
     </AuthFrame>

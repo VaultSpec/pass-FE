@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { DragEvent } from 'react'
-import { ArrowLeft, Minus, Plus, QrCode, Sparkles, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Dices, Minus, Plus, QrCode, Trash2, X } from 'lucide-react'
 import { ATTACHMENT_MAX_BYTES } from '../crypto/vsp'
 import {
   CUSTOM_KINDS, FIELD_KIND_LABEL, formatBytes, generatePassword, isSecret, kindOf, newPayload, otpauthLabel, strength, totpProblem, TYPES,
@@ -18,12 +18,12 @@ import type { EditableVariable } from './EnvVariables'
 
 const GEN_KEYS = new Set(['password', 'credential', 'passphrase'])
 
-export function ItemEditor({ item, type, onCancel, onSaved, onDeleted }: {
-  item: Item | null; type: ItemType; onCancel: () => void; onSaved: (i: Item) => void; onDeleted: () => void
+export function ItemEditor({ item, type, prefill, onCancel, onSaved, onDeleted }: {
+  item: Item | null; type: ItemType; prefill?: Partial<Payload>; onCancel: () => void; onSaved: (i: Item) => void; onDeleted: () => void
 }) {
   const store = useStore()
   const toast = useToast()
-  const base: Payload = item?.payload ?? newPayload(type)
+  const base: Payload = item?.payload ?? { ...newPayload(type), ...prefill }
   const editType = typeOf(base)
   const specs = editType ? TYPES[editType].fields : []
   const editable = store.vaults.filter((v) => v.canEdit)
@@ -239,6 +239,7 @@ export function ItemEditor({ item, type, onCancel, onSaved, onDeleted }: {
 function FieldInput({ kind, value, onChange, generate, onScanned }: {
   kind: FieldKind; value: string; onChange: (v: string) => void; generate?: boolean; onScanned?: (link: string) => void
 }) {
+  const store = useStore()
   const [scanning, setScanning] = useState(false)
   if (kind === 'totp') {
     return (
@@ -257,7 +258,11 @@ function FieldInput({ kind, value, onChange, generate, onScanned }: {
     return (
       <div>
         <PasswordInput value={value} onChange={onChange} autoComplete="new-password"
-          extra={generate ? <IconButton label="Generate password" onClick={() => onChange(generatePassword(20, { digits: true, symbols: true }))}><Sparkles size={17} /></IconButton> : null} />
+          extra={generate ? <IconButton label="Generate password" onClick={() => {
+            const password = generatePassword(20, { digits: true, symbols: true })
+            onChange(password)
+            void store.rememberGenerated(password)
+          }}><Dices size={17} /></IconButton> : null} />
         {generate && value ? <div className="strength" data-s={s.score} title={s.label}><i /><i /><i /><i /></div> : null}
       </div>
     )
