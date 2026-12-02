@@ -33,6 +33,9 @@ export interface CloudTokens { email: string; accessToken: string; refreshToken:
 /** Two-step sign-in on the VaultSpec account. With totp on, sign-in takes an authenticator code instead of an emailed one. */
 export interface TwoFactorState { totp: boolean; enabledAt: string | null; recoveryCodesLeft: number }
 export interface TotpSetup { secret: string; uri: string }
+/** Sign-in waiting for approval on the user's phone (VaultSpec Authenticator). */
+export interface ApprovalPending { status: 'approval_pending'; requestId: string; number: number; pollToken: string; expiresAt: string }
+export type LoginResult = { status: 'code_sent' | 'totp_required' } | ApprovalPending
 
 export interface RemoteVault {
   id: string
@@ -60,6 +63,8 @@ export interface DeviceSession { id: string; device_name: string | null; created
 const MESSAGES: Record<string, string> = {
   invalid_credentials: 'That email and password don’t match.',
   invalid_code: 'That code isn’t right. Check the latest email.',
+  approval_denied: 'The sign-in was denied on your phone.',
+  approval_expired: 'The request on your phone expired. Send a new one, or use a code.',
   code_expired: 'That code has expired. Send a new one.',
   too_many_codes: 'Too many codes sent. Wait a few minutes and try again.',
   rate_limited: 'Too many attempts. Wait a few minutes and try again.',
@@ -99,11 +104,14 @@ async function request(base: string, method: string, path: string, body?: unknow
 // ─── Cloud ───────────────────────────────────────────────────────────────────
 
 export const cloud = {
-  login: (email: string, password: string) =>
-    request(CLOUD_API, 'POST', '/auth/login', { email, password }) as Promise<{ status: 'code_sent' | 'totp_required' }>,
+  /** With [approval], the phone is asked first when the account has one set up. */
+  login: (email: string, password: string, approval = false) =>
+    request(CLOUD_API, 'POST', '/auth/login', { email, password, app: 'pass', ...(approval ? { approval: true, device: 'web' } : {}) }) as Promise<LoginResult>,
+  approval: (id: string, pollToken: string) =>
+    request(CLOUD_API, 'POST', '/auth/approval', { id, pollToken }) as Promise<{ status: 'pending' } | ({ status: 'approved' } & CloudTokens)>,
   register: (email: string, password: string) => request(CLOUD_API, 'POST', '/auth/register', { email, password }),
   verify: (email: string, password: string, code: string) =>
-    request(CLOUD_API, 'POST', '/auth/login/verify', { email, password, code }) as Promise<CloudTokens>,
+    request(CLOUD_API, 'POST', '/auth/login/verify', { email, password, code, app: 'pass' }) as Promise<CloudTokens>,
   refresh: (refreshToken: string) =>
     request(CLOUD_API, 'POST', '/auth/refresh', { refreshToken }) as Promise<CloudTokens>,
   changePassword: (access: string, currentPassword: string, newPassword: string) =>
