@@ -63,6 +63,8 @@ export function loadDemo() {
   s.email = EMAIL
   s.fingerprint = 'K7Q2 9DXM 4RTA 8VNE'
   s.vaults = VAULTS
+  // A throwaway key so the generator history works; with no account nothing is written to storage
+  s.accountKey = crypto.getRandomValues(new Uint8Array(32))
   s.items = ITEMS.map(([vaultId, payload], i): Item => ({
     id: `item-${i}`, vaultId, version: 1, updatedAt: new Date(Date.now() - i * 3_600_000).toISOString(), payload,
   }))
@@ -70,5 +72,13 @@ export function loadDemo() {
   s.sync = async () => {}
   s.storageUsage = async () => ({ used: 48_000_000, limit: 1_000_000_000, max_file_size: 100_000_000 })
   s.sessions = async () => [{ id: 'web', device_name: 'Web browser', created_at: new Date().toISOString(), current: true }]
+  // Two-step sign-in, in memory: any 6 digits turn it on
+  let twoFactor = { totp: false, enabledAt: null as string | null, recoveryCodesLeft: 0 }
+  const codes = () => Array.from({ length: 10 }, () => `${Math.random().toString(36).slice(2, 7)}-${Math.random().toString(36).slice(2, 7)}`)
+  s.twoFactor = async () => twoFactor
+  s.totpSetup = async () => ({ secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', uri: `otpauth://totp/VaultSpec:${EMAIL}?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=VaultSpec` })
+  s.totpEnable = async () => { twoFactor = { totp: true, enabledAt: new Date().toISOString(), recoveryCodesLeft: 10 }; return { ...twoFactor, recoveryCodes: codes() } }
+  s.totpDisable = async () => { twoFactor = { totp: false, enabledAt: null, recoveryCodesLeft: 0 }; return twoFactor }
+  s.newRecoveryCodes = async () => { twoFactor = { ...twoFactor, recoveryCodesLeft: 10 }; return { ...twoFactor, recoveryCodes: codes() } }
   s.phase = { name: 'unlocked' }
 }

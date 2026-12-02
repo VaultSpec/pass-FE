@@ -10,7 +10,7 @@ import { useSyncExternalStore } from 'react'
 import * as V from '../crypto/vsp'
 import { argon2 } from '../crypto/kdf'
 import { ApiError, cloud, downloadBlob, PassClient, uploadBlob } from './api'
-import type { Account, RemoteItem, RemoteVault, Session } from './api'
+import type { Account, RemoteItem, RemoteVault, Session, TotpSetup, TwoFactorState } from './api'
 import type { Attachment, Payload } from './items'
 
 export type Role = RemoteVault['role']
@@ -38,7 +38,7 @@ export interface NewFile { id: string; name: string; mime: string; data: Uint8Ar
 
 export type Phase =
   | { name: 'signIn' }
-  | { name: 'verify'; email: string }
+  | { name: 'verify'; email: string; totp: boolean }
   | { name: 'recoveryKit'; recoveryKey: string }
   | { name: 'unlock'; mode: Account['unlock_mode']; previous: boolean }
   | { name: 'unlocked' }
@@ -48,6 +48,14 @@ interface Saved { email: string; refreshToken: string; cloudRefresh?: string; ac
 const SAVED_KEY = 'vsp.web.session'
 const SELECTED_KEY = 'vsp.web.selectedVault'
 const REMEMBER_KEY = 'vsp.web.remember'
+/** Generated passwords, sealed with a key derived from the account key: this browser only, readable only while unlocked. */
+const GENERATED_KEY = (userId: string) => `vsp.web.generated.${userId}`
+const GENERATED_AAD = 'vsp:web:generated-passwords'
+const GENERATED_MAX = 50
+const GENERATED_DAYS = 30
+
+/** A password the generator made, kept so it isn't lost before it's saved to an item. */
+export interface GeneratedPassword { id: string; value: string; at: number }
 export const AUTO_LOCK_KEY = 'vsp.web.autoLock'
 
 function load<T>(key: string): T | null {
@@ -82,6 +90,8 @@ class PassStore {
   account: Account | null = null
   vaults: VaultInfo[] = []
   items: Item[] = []
+  /** Newest first. Empty while locked. */
+  generated: GeneratedPassword[] = []
   selectedVault: string | null = load<string>(SELECTED_KEY)
   syncing = false
   syncError: string | null = null
@@ -150,10 +160,10 @@ class PassStore {
   }
 
   async signIn(email: string, password: string) {
-    await cloud.login(email.trim(), password)
+    const { status } = await cloud.login(email.trim(), password)
     this.pending = { password }
     this.email = email.trim()
-    this.phase = { name: 'verify', email: this.email }
+    this.phase = { name: 'verify', email: this.email, totp: status === 'totp_required' }
     this.changed()
   }
 
@@ -161,7 +171,7 @@ class PassStore {
     await cloud.register(email.trim(), password)
     this.pending = { password }
     this.email = email.trim()
-    this.phase = { name: 'verify', email: this.email }
+    this.phase = { name: 'verify', email: this.email, totp: false }
     this.changed()
   }
 
@@ -178,7 +188,7 @@ class PassStore {
   async verify(code: string) {
     const password = this.pending.password
     if (!password) return this.backToSignIn()
-    const tokens = await cloud.verify(this.email, password, code.replace(/\s/g, ''))
+    const tokens = await cloud.verify(this.email, password, code.trim())
     this.cloudRefresh = tokens.refreshToken
     const result = await this.api.signIn(tokens.accessToken)
     this.email = result.email
@@ -263,6 +273,7 @@ class PassStore {
 
   private async ready() {
     this.phase = { name: 'unlocked' }
+    await this.loadGenerated()
     this.changed()
     await this.sync()
     if (!this.syncError && this.vaults.length === 0) {
@@ -271,6 +282,7 @@ class PassStore {
   }
 
   lock() {
+    this.generated = []
     this.accountKey = null
     this.privateKeys = null
     this.vaults = []
@@ -290,13 +302,61 @@ class PassStore {
 
   private forget() {
     saveSaved(null, this.remember)
+    if (this.account) try { localStorage.removeItem(GENERATED_KEY(this.account.user_id)) } catch { /* storage blocked */ }
     this.lock()
     this.account = null
     this.cloudRefresh = null
+    this.cloudToken = null
     this.api.access = null
     this.api.refreshToken = null
     this.phase = { name: 'signIn' }
     this.changed()
+  }
+
+  // ─── Generated passwords ─────────────────────────────────────────────────────
+
+  private generatedKey() { return V.hkdf(this.accountKey!, GENERATED_AAD) }
+
+  private async loadGenerated() {
+    this.generated = []
+    if (!this.account || !this.accountKey) return
+    try {
+      const raw = localStorage.getItem(GENERATED_KEY(this.account.user_id))
+      if (!raw) return
+      const list = await V.decryptJSON<GeneratedPassword[]>(this.generatedKey(), JSON.parse(raw), GENERATED_AAD)
+      const since = Date.now() - GENERATED_DAYS * 86_400_000
+      this.generated = list.filter((g) => g.at > since).slice(0, GENERATED_MAX)
+    } catch { /* unreadable or from another key: start again */ }
+  }
+
+  private async saveGenerated() {
+    if (!this.account || !this.accountKey) return
+    const key = GENERATED_KEY(this.account.user_id)
+    try {
+      if (!this.generated.length) { localStorage.removeItem(key); return }
+      const sealed = await V.seal(this.generatedKey(), V.utf8(JSON.stringify(this.generated)), GENERATED_AAD)
+      localStorage.setItem(key, JSON.stringify(sealed))
+    } catch { /* storage blocked: the list still lasts until the tab closes */ }
+  }
+
+  /** Adds a password the generator made; the same password again just moves to the top. */
+  async rememberGenerated(value: string) {
+    if (!value || !this.accountKey) return
+    const rest = this.generated.filter((g) => g.value !== value)
+    this.generated = [{ id: crypto.randomUUID(), value, at: Date.now() }, ...rest].slice(0, GENERATED_MAX)
+    this.changed()
+    await this.saveGenerated()
+  }
+
+  async forgetGenerated(id?: string) {
+    this.generated = id ? this.generated.filter((g) => g.id !== id) : []
+    this.changed()
+    await this.saveGenerated()
+  }
+
+  /** The item that holds this password, if one does. */
+  itemWithPassword(value: string): Item | undefined {
+    return this.items.find((i) => Object.values(i.payload).includes(value) || i.payload.fields?.some((f) => f.value === value))
   }
 
   /** "Not you?" on the unlock screen. */
@@ -529,12 +589,31 @@ class PassStore {
     }
   }
 
-  private async cloudAccess(): Promise<string> {
-    if (!this.cloudRefresh) throw new Failure('Sign out and sign in again to change your account password here.')
-    const t = await cloud.refresh(this.cloudRefresh)
-    this.cloudRefresh = t.refreshToken
-    this.persist({ cloudRefresh: t.refreshToken })
-    return t.accessToken
+  // ─── Two-step sign-in (VaultSpec account) ───────────────────────────────────
+
+  async twoFactor(): Promise<TwoFactorState> { return cloud.twoFactor(await this.cloudAccess()) }
+  async totpSetup(password: string): Promise<TotpSetup> { return cloud.totpSetup(await this.cloudAccess(), password) }
+  async totpEnable(code: string) { return cloud.totpEnable(await this.cloudAccess(), code.replace(/\s/g, '')) }
+  async totpDisable(password: string, code: string) { return cloud.totpDisable(await this.cloudAccess(), password, code.trim()) }
+  async newRecoveryCodes(password: string, code: string) { return cloud.newRecoveryCodes(await this.cloudAccess(), password, code.trim()) }
+
+  private cloudToken: { value: Promise<string>; until: number } | null = null
+
+  /**
+   * A VaultSpec account access token. Refresh tokens work once, so callers share one refresh and
+   * reuse its token for a few minutes (it lasts 15).
+   */
+  private cloudAccess(): Promise<string> {
+    if (!this.cloudRefresh) return Promise.reject(new Failure('Sign out and sign in again to change account security here.'))
+    if (this.cloudToken && this.cloudToken.until > Date.now()) return this.cloudToken.value
+    const value = cloud.refresh(this.cloudRefresh).then((t) => {
+      this.cloudRefresh = t.refreshToken
+      this.persist({ cloudRefresh: t.refreshToken })
+      return t.accessToken
+    })
+    this.cloudToken = { value, until: Date.now() + 10 * 60_000 }
+    value.catch(() => { this.cloudToken = null })
+    return value
   }
 
   private async currentAuthKey(password: string) {
@@ -559,6 +638,7 @@ class PassStore {
     const access = await this.cloudAccess()
     const t = await cloud.changePassword(access, current, next)
     this.cloudRefresh = t.refreshToken
+    this.cloudToken = null
     this.persist({ cloudRefresh: t.refreshToken })
     if (this.account!.unlock_mode === 'account') await this.reseal(next, 'account', current)
   }

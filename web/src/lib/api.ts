@@ -30,6 +30,9 @@ export interface Account {
 
 export interface Session { access_token: string; refresh_token: string; expires_in: number; account: Account }
 export interface CloudTokens { email: string; accessToken: string; refreshToken: string }
+/** Two-step sign-in on the VaultSpec account. With totp on, sign-in takes an authenticator code instead of an emailed one. */
+export interface TwoFactorState { totp: boolean; enabledAt: string | null; recoveryCodesLeft: number }
+export interface TotpSetup { secret: string; uri: string }
 
 export interface RemoteVault {
   id: string
@@ -96,7 +99,8 @@ async function request(base: string, method: string, path: string, body?: unknow
 // ─── Cloud ───────────────────────────────────────────────────────────────────
 
 export const cloud = {
-  login: (email: string, password: string) => request(CLOUD_API, 'POST', '/auth/login', { email, password }),
+  login: (email: string, password: string) =>
+    request(CLOUD_API, 'POST', '/auth/login', { email, password }) as Promise<{ status: 'code_sent' | 'totp_required' }>,
   register: (email: string, password: string) => request(CLOUD_API, 'POST', '/auth/register', { email, password }),
   verify: (email: string, password: string, code: string) =>
     request(CLOUD_API, 'POST', '/auth/login/verify', { email, password, code }) as Promise<CloudTokens>,
@@ -106,6 +110,15 @@ export const cloud = {
     request(CLOUD_API, 'POST', '/account/password', { currentPassword, newPassword }, access) as Promise<CloudTokens>,
   verifyPassword: (access: string, password: string) =>
     request(CLOUD_API, 'POST', '/account/verify-password', { password }, access),
+  twoFactor: (access: string) => request(CLOUD_API, 'GET', '/account/2fa', undefined, access) as Promise<TwoFactorState>,
+  totpSetup: (access: string, password: string) =>
+    request(CLOUD_API, 'POST', '/account/2fa/totp/setup', { password }, access) as Promise<TotpSetup>,
+  totpEnable: (access: string, code: string) =>
+    request(CLOUD_API, 'POST', '/account/2fa/totp/enable', { code }, access) as Promise<TwoFactorState & { recoveryCodes: string[] }>,
+  totpDisable: (access: string, password: string, code: string) =>
+    request(CLOUD_API, 'POST', '/account/2fa/totp/disable', { password, code }, access) as Promise<TwoFactorState>,
+  newRecoveryCodes: (access: string, password: string, code: string) =>
+    request(CLOUD_API, 'POST', '/account/2fa/recovery-codes', { password, code }, access) as Promise<TwoFactorState & { recoveryCodes: string[] }>,
 }
 
 // ─── Pass ────────────────────────────────────────────────────────────────────
