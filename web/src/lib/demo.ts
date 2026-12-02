@@ -73,12 +73,23 @@ export function loadDemo() {
   s.storageUsage = async () => ({ used: 48_000_000, limit: 1_000_000_000, max_file_size: 100_000_000 })
   s.sessions = async () => [{ id: 'web', device_name: 'Web browser', created_at: new Date().toISOString(), current: true }]
   // Two-step sign-in, in memory: any 6 digits turn it on
-  let twoFactor = { totp: false, enabledAt: null as string | null, recoveryCodesLeft: 0 }
+  let twoFactor = { totp: false, enabledAt: null as string | null, recoveryCodesLeft: 0, approvers: 0 }
+  let setupMethod = 'other'
   const codes = () => Array.from({ length: 10 }, () => `${Math.random().toString(36).slice(2, 7)}-${Math.random().toString(36).slice(2, 7)}`)
   s.twoFactor = async () => twoFactor
-  s.totpSetup = async () => ({ secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', uri: `otpauth://totp/VaultSpec:${EMAIL}?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=VaultSpec` })
-  s.totpEnable = async () => { twoFactor = { totp: true, enabledAt: new Date().toISOString(), recoveryCodesLeft: 10 }; return { ...twoFactor, recoveryCodes: codes() } }
-  s.totpDisable = async () => { twoFactor = { totp: false, enabledAt: null, recoveryCodesLeft: 0 }; return twoFactor }
+  // Demo: VaultSpec Authenticator "scans" the QR a few seconds after it's shown
+  let setupAt = 0
+  s.totpSetup = async (_password: string, method: string) => {
+    setupMethod = method; setupAt = Date.now()
+    const extra = method === 'vaultspec' ? '&vsapprove=demo-claim-token' : ''
+    return { method, secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', uri: `otpauth://totp/VaultSpec%20Pass:${encodeURIComponent(EMAIL)}?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=VaultSpec%20Pass${extra}` }
+  }
+  s.totpSetupClaimed = async () => setupMethod === 'vaultspec' && Date.now() - setupAt > 6000
+  s.totpEnable = async (code?: string) => {
+    twoFactor = { totp: true, enabledAt: new Date().toISOString(), recoveryCodesLeft: 10, approvers: !code && setupMethod === 'vaultspec' ? 1 : 0 }
+    return { ...twoFactor, recoveryCodes: codes() }
+  }
+  s.totpDisable = async () => { twoFactor = { totp: false, enabledAt: null, recoveryCodesLeft: 0, approvers: 0 }; return twoFactor }
   s.newRecoveryCodes = async () => { twoFactor = { ...twoFactor, recoveryCodesLeft: 10 }; return { ...twoFactor, recoveryCodes: codes() } }
   s.phase = { name: 'unlocked' }
 }

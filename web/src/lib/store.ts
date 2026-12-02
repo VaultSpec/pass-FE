@@ -10,7 +10,7 @@ import { useSyncExternalStore } from 'react'
 import * as V from '../crypto/vsp'
 import { argon2 } from '../crypto/kdf'
 import { ApiError, cloud, downloadBlob, PassClient, uploadBlob } from './api'
-import type { Account, RemoteItem, RemoteVault, Session, TotpSetup, TwoFactorState } from './api'
+import type { Account, RemoteItem, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
 import type { Attachment, Payload } from './items'
 
 export type Role = RemoteVault['role']
@@ -627,8 +627,9 @@ class PassStore {
   // ─── Two-step sign-in (VaultSpec account) ───────────────────────────────────
 
   async twoFactor(): Promise<TwoFactorState> { return cloud.twoFactor(await this.cloudAccess()) }
-  async totpSetup(password: string): Promise<TotpSetup> { return cloud.totpSetup(await this.cloudAccess(), password) }
-  async totpEnable(code: string) { return cloud.totpEnable(await this.cloudAccess(), code.replace(/\s/g, '')) }
+  async totpSetup(password: string, method: TotpMethod): Promise<TotpSetup> { return cloud.totpSetup(await this.cloudAccess(), password, method) }
+  async totpSetupClaimed(): Promise<boolean> { return (await cloud.totpSetupStatus(await this.cloudAccess())).claimed }
+  async totpEnable(code?: string) { return cloud.totpEnable(await this.cloudAccess(), code?.replace(/\s/g, '') || undefined) }
   async totpDisable(password: string, code: string) { return cloud.totpDisable(await this.cloudAccess(), password, code.trim()) }
   async newRecoveryCodes(password: string, code: string) { return cloud.newRecoveryCodes(await this.cloudAccess(), password, code.trim()) }
 

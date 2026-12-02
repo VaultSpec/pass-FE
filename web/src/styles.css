@@ -575,6 +575,17 @@ button.set-row:hover { background: var(--raised); }
 .tf-codes { list-style: none; margin: 0; padding: 14px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 16px; background: var(--well); border: 1px dashed var(--strong); border-radius: 14px; font-size: 15px; text-align: center; }
 .tf-state { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--success) 10%, transparent); }
 .tf-state-ico { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--success); color: #fff; flex: none; }
+.tf-methods { display: grid; gap: 8px; }
+.tf-method { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--outline); background: var(--well); cursor: pointer; }
+.tf-method:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--well)); }
+.tf-method:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tf-method input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); flex: none; }
+.tf-method-ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--raised); color: var(--muted); flex: none; }
+.tf-method-ico img { width: 24px; height: 24px; }
+.tf-method-title { display: block; font-weight: 600; font-size: 14px; }
+.tf-method-desc { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.4; margin-top: 2px; }
+.tf-steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 13.5px; line-height: 1.45; color: var(--text); }
+.tf-waiting { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--well); color: var(--muted); font-size: 13px; }
 
 @media (max-width: 560px) {
   .set-profile-badges { display: none; }

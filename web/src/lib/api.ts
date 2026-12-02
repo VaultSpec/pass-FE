@@ -31,8 +31,14 @@ export interface Account {
 export interface Session { access_token: string; refresh_token: string; expires_in: number; account: Account }
 export interface CloudTokens { email: string; accessToken: string; refreshToken: string }
 /** Two-step sign-in on the VaultSpec account. With totp on, sign-in takes an authenticator code instead of an emailed one. */
-export interface TwoFactorState { totp: boolean; enabledAt: string | null; recoveryCodesLeft: number }
-export interface TotpSetup { secret: string; uri: string }
+export interface TwoFactorState {
+  totp: boolean; enabledAt: string | null; recoveryCodesLeft: number
+  /** Phones with VaultSpec Authenticator that can approve sign-ins with a tap. */
+  approvers?: number
+}
+/** "vaultspec": the QR also lets VaultSpec Authenticator (signed in to the same account) approve sign-ins. */
+export type TotpMethod = 'vaultspec' | 'other'
+export interface TotpSetup { secret: string; uri: string; method?: TotpMethod }
 /** Sign-in waiting for approval on the user's phone (VaultSpec Authenticator). */
 export interface ApprovalPending { status: 'approval_pending'; requestId: string; number: number; pollToken: string; expiresAt: string }
 export type LoginResult = { status: 'code_sent' | 'totp_required' } | ApprovalPending
@@ -119,10 +125,14 @@ export const cloud = {
   verifyPassword: (access: string, password: string) =>
     request(CLOUD_API, 'POST', '/account/verify-password', { password }, access),
   twoFactor: (access: string) => request(CLOUD_API, 'GET', '/account/2fa', undefined, access) as Promise<TwoFactorState>,
-  totpSetup: (access: string, password: string) =>
-    request(CLOUD_API, 'POST', '/account/2fa/totp/setup', { password }, access) as Promise<TotpSetup>,
-  totpEnable: (access: string, code: string) =>
-    request(CLOUD_API, 'POST', '/account/2fa/totp/enable', { code }, access) as Promise<TwoFactorState & { recoveryCodes: string[] }>,
+  totpSetup: (access: string, password: string, method: TotpMethod) =>
+    request(CLOUD_API, 'POST', '/account/2fa/totp/setup', { password, method }, access) as Promise<TotpSetup>,
+  /** Whether VaultSpec Authenticator has scanned the setup QR (and can approve sign-ins). */
+  totpSetupStatus: (access: string) =>
+    request(CLOUD_API, 'GET', '/account/2fa/totp/setup', undefined, access) as Promise<{ claimed: boolean }>,
+  /** Without a code, works once VaultSpec Authenticator has scanned the QR. */
+  totpEnable: (access: string, code?: string) =>
+    request(CLOUD_API, 'POST', '/account/2fa/totp/enable', code ? { code } : {}, access) as Promise<TwoFactorState & { recoveryCodes: string[] }>,
   totpDisable: (access: string, password: string, code: string) =>
     request(CLOUD_API, 'POST', '/account/2fa/totp/disable', { password, code }, access) as Promise<TwoFactorState>,
   newRecoveryCodes: (access: string, password: string, code: string) =>

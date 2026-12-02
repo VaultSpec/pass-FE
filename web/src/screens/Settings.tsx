@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Check, ChevronRight, Copy, Download, Fingerprint, KeyRound, Laptop, Layers, Lock, LogOut, Monitor, Moon, ShieldCheck, ShieldPlus, Smartphone, Sun, Timer, Trash2, TriangleAlert, Upload } from 'lucide-react'
 import { encode } from 'uqr'
-import type { DeviceSession, TotpSetup, TwoFactorState } from '../lib/api'
+import type { DeviceSession, TotpMethod, TotpSetup, TwoFactorState } from '../lib/api'
 import { AUTO_LOCK_KEY, useStore } from '../lib/store'
 import { Button, Confirm, ErrorText, Field, IconButton, Modal, PasswordInput, Spinner, useCopy, useToast } from '../ui/kit'
 import { navigate } from './Home'
@@ -74,7 +74,7 @@ export function Settings({ onMenu, onManageVaults }: { onMenu: () => void; onMan
         <div className="group">
           <Row icon={<Smartphone size={17} />} title="Authenticator app"
             description={twoFactor?.totp
-              ? `Sign-in asks for a code from your app. ${twoFactor.recoveryCodesLeft} recovery code${twoFactor.recoveryCodesLeft === 1 ? '' : 's'} left.`
+              ? `${twoFactor.approvers ? 'Approve sign-ins on your phone or enter a code' : 'Sign-in asks for a code from your app'}. ${twoFactor.recoveryCodesLeft} recovery code${twoFactor.recoveryCodesLeft === 1 ? '' : 's'} left.`
               : 'Use codes from an authenticator app instead of emailed codes.'}
             value={twoFactor ? <Status on={twoFactor.totp}>{twoFactor.totp ? 'On' : 'Off'}</Status> : null}
             onClick={() => setModal('twoFactor')} />
@@ -332,7 +332,34 @@ function TwoFactor({ state, onChange, onClose }: { state: TwoFactorState | null;
   const [setup, setSetup] = useState<TotpSetup | null>(null)
   const [codes, setCodes] = useState<string[] | null>(null)
   const [action, setAction] = useState<'codes' | 'off'>('codes')
+  const [method, setMethod] = useState<TotpMethod>('vaultspec')
+  const [typeCode, setTypeCode] = useState(false)
+  const [scanned, setScanned] = useState(false)
   const { working, error, setError, run } = useForm()
+
+  // VaultSpec Authenticator: wait for the phone to scan the QR, then turn it on without a code
+  const enabling = useRef(false)
+  useEffect(() => {
+    if (setup?.method !== 'vaultspec' || codes) return
+    let stopped = false
+    const tick = async () => {
+      if (stopped || enabling.current) return
+      try {
+        if (await store.totpSetupClaimed()) {
+          enabling.current = true
+          setScanned(true)
+          const result = await store.totpEnable()
+          if (stopped) return
+          onChange(result)
+          setCodes(result.recoveryCodes)
+          return
+        }
+      } catch { enabling.current = false }
+      if (!stopped) timer = window.setTimeout(tick, 2000)
+    }
+    let timer = window.setTimeout(tick, 2000)
+    return () => { stopped = true; window.clearTimeout(timer) }
+  }, [setup]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (codes) return <RecoveryCodes codes={codes} onDone={onClose} />
 
@@ -359,7 +386,8 @@ function TwoFactor({ state, onChange, onClose }: { state: TwoFactorState | null;
           <span className="tf-state-ico"><Check size={18} strokeWidth={2.5} /></span>
           <div className="grow">
             <div style={{ fontWeight: 600 }}>On{state.enabledAt ? ` since ${new Date(state.enabledAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}` : ''}</div>
-            <div className="muted small">{state.recoveryCodesLeft} of 10 recovery codes left</div>
+            <div className="muted small">{state.recoveryCodesLeft} of 10 recovery codes left{state.approvers
+              ? ` · approve sign-ins on ${state.approvers === 1 ? 'your phone' : `${state.approvers} phones`}` : ''}</div>
           </div>
         </div>
         <div className="segmented" role="group" aria-label="What to do">
@@ -379,12 +407,28 @@ function TwoFactor({ state, onChange, onClose }: { state: TwoFactorState | null;
   }
 
   if (!setup) {
+    const methods: [TotpMethod, string, string][] = [
+      ['vaultspec', 'VaultSpec Authenticator', 'Approve sign-ins with a tap on your phone, or use its codes.'],
+      ['other', 'Another authenticator app', 'Google Authenticator, 1Password and others. You’ll type a 6-digit code.'],
+    ]
     return (
       <Modal title="Set up an authenticator app" onClose={onClose} footer={<>
         <Button variant="secondary" onClick={onClose} disabled={working}>Cancel</Button>
-        <Button onClick={() => run(async () => setSetup(await store.totpSetup(password)))} working={working} disabled={!password}>Continue</Button>
+        <Button onClick={() => run(async () => setSetup(await store.totpSetup(password, method)))} working={working} disabled={!password}>Continue</Button>
       </>}>
-        <p className="muted small">Once this is on, signing in to your VaultSpec account asks for a 6-digit code from an authenticator app instead of a code sent to your email. It applies to VaultSpec Pass and VaultSpec Authenticator on every device.</p>
+        <p className="muted small">Once this is on, signing in to VaultSpec Pass asks for your authenticator as well as your password, instead of a code sent to your email. VaultSpec Authenticator keeps signing in with emailed codes.</p>
+        <div className="tf-methods" role="radiogroup" aria-label="Which app">
+          {methods.map(([value, title, desc]) => (
+            <label key={value} className="tf-method">
+              <input type="radio" name="tf-method" checked={method === value} onChange={() => setMethod(value)} />
+              <span className="tf-method-ico" aria-hidden="true">{value === 'vaultspec' ? <img src="/logo.svg" alt="" /> : <Smartphone size={18} />}</span>
+              <span className="grow">
+                <span className="tf-method-title">{title}</span>
+                <span className="tf-method-desc">{desc}</span>
+              </span>
+            </label>
+          ))}
+        </div>
         <Field label="Account password"><PasswordInput value={password} onChange={setPassword} autoFocus mono={false} /></Field>
         <ErrorText>{error}</ErrorText>
       </Modal>
@@ -392,29 +436,54 @@ function TwoFactor({ state, onChange, onClose }: { state: TwoFactorState | null;
   }
 
   const enable = () => run(async () => {
-    const result = await store.totpEnable(code)
-    onChange(result)
-    setCodes(result.recoveryCodes)
+    enabling.current = true
+    try {
+      const result = await store.totpEnable(code)
+      onChange(result)
+      setCodes(result.recoveryCodes)
+    } finally { enabling.current = false }
   })
+  const vaultspec = setup.method === 'vaultspec'
+  const codeField = (
+    <Field label="Code from the app">
+      <input className="input mono" value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d\s]/g, ''))} inputMode="numeric"
+        autoComplete="one-time-code" maxLength={7} placeholder="123456" autoFocus
+        onKeyDown={(e) => { if (e.key === 'Enter' && code.replace(/\s/g, '').length === 6) void enable() }} />
+    </Field>
+  )
+  const showCode = !vaultspec || typeCode
   return (
-    <Modal title="Scan with your authenticator app" onClose={onClose} footer={<>
+    <Modal title={vaultspec ? 'Scan with VaultSpec Authenticator' : 'Scan with your authenticator app'} onClose={onClose} footer={<>
       <Button variant="secondary" onClick={onClose} disabled={working}>Cancel</Button>
-      <Button onClick={enable} working={working} disabled={code.replace(/\s/g, '').length !== 6}>Turn On</Button>
+      {showCode ? <Button onClick={enable} working={working} disabled={code.replace(/\s/g, '').length !== 6}>Turn On</Button> : null}
     </>}>
       <div className="tf-setup">
         <QrCode value={setup.uri} />
-        <div className="stack grow" style={{ gap: 6 }}>
-          <span className="muted small">Can’t scan? Enter this key:</span>
-          <button className="tf-key mono" onClick={() => copy(setup.secret, 'Key copied')} title="Copy key">{groupKey(setup.secret)}</button>
-          <span className="faint tiny">Time-based · 6 digits · 30 seconds</span>
-        </div>
+        {vaultspec ? (
+          <ol className="tf-steps">
+            <li>Open VaultSpec Authenticator on your phone.</li>
+            <li>Tap <b>+</b>, then scan this code.</li>
+            <li>If you’re signed in to VaultSpec there, it can approve your Pass sign-ins. If not, it adds the code only.</li>
+          </ol>
+        ) : (
+          <div className="stack grow" style={{ gap: 6 }}>
+            <span className="muted small">Can’t scan? Enter this key:</span>
+            <button className="tf-key mono" onClick={() => copy(setup.secret, 'Key copied')} title="Copy key">{groupKey(setup.secret)}</button>
+            <span className="faint tiny">Time-based · 6 digits · 30 seconds</span>
+          </div>
+        )}
       </div>
-      <p className="hint">Use an app on a device you’ll always have, such as VaultSpec Authenticator on your phone. Don’t keep it only in Pass: you’d need this code to sign in to Pass.</p>
-      <Field label="Code from the app" hint="On VaultSpec apps that haven’t updated yet, enter it where they ask for the emailed code.">
-        <input className="input mono" value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d\s]/g, ''))} inputMode="numeric"
-          autoComplete="one-time-code" maxLength={7} placeholder="123456" autoFocus
-          onKeyDown={(e) => { if (e.key === 'Enter' && code.replace(/\s/g, '').length === 6) void enable() }} />
-      </Field>
+      {vaultspec ? (
+        <div className="tf-waiting" role="status" aria-live="polite">
+          <Spinner />
+          <span>{scanned ? 'Scanned. Turning it on…' : 'Waiting for your phone to scan…'}</span>
+        </div>
+      ) : (
+        <p className="hint">Use an app on a device you’ll always have. Don’t keep it only in Pass: you’d need this code to sign in to Pass.</p>
+      )}
+      {showCode ? codeField : (
+        <button className="link-btn small" onClick={() => setTypeCode(true)} style={{ alignSelf: 'flex-start' }}>Not signed in on the phone? Enter the code instead</button>
+      )}
       <ErrorText>{error}</ErrorText>
     </Modal>
   )
