@@ -344,6 +344,24 @@ export class PassStore {
     await this.ready()
   }
 
+  /**
+   * Unlock with the account key itself, as VaultSpec Pass on this computer hands it to the browser extension after
+   * Touch ID (or the computer's password) there. Only for the account that's signed in here.
+   */
+  async unlockWithAccountKey(accountKey: Uint8Array) {
+    const account = this.account
+    if (!account || this.phase.name !== 'unlock') throw new Failure('Sign in first.')
+    try {
+      const json = await V.decryptJSON<V.KeysJSON>(accountKey, account.private_keys, V.AAD.privateKeys)
+      this.accountKey = accountKey
+      this.privateKeys = V.keysFromJSON(json)
+      this.fingerprint = V.fingerprint(V.publicKeysOf(this.privateKeys))
+    } catch {
+      throw new Failure('That key doesn’t open this account.')
+    }
+    await this.ready()
+  }
+
   private async ready() {
     this.phase = { name: 'unlocked' }
     await this.loadGenerated()
