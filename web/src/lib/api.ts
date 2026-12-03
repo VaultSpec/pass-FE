@@ -156,6 +156,9 @@ export class PassClient {
   latestRefresh: () => string | null = () => null
   private refreshing: Promise<void> | null = null
 
+  /** [deviceName] labels this session in the account's list of signed-in devices. */
+  constructor(private deviceName = DEVICE) {}
+
   adopt(s: { access_token: string; refresh_token: string }) {
     this.access = s.access_token
     this.refreshToken = s.refresh_token
@@ -196,11 +199,11 @@ export class PassClient {
   }
 
   signIn = (cloudToken: string) =>
-    request(PASS_API, 'POST', '/auth/cloud', { cloud_token: cloudToken, device_name: DEVICE }) as
+    request(PASS_API, 'POST', '/auth/cloud', { cloud_token: cloudToken, device_name: this.deviceName }) as
       Promise<{ status: 'signed_in' | 'setup_required'; email: string; session: Session | null }>
 
   setup = (cloudToken: string, r: Registration) =>
-    request(PASS_API, 'POST', '/auth/setup', { cloud_token: cloudToken, device_name: DEVICE, ...r }) as Promise<Session>
+    request(PASS_API, 'POST', '/auth/setup', { cloud_token: cloudToken, device_name: this.deviceName, ...r }) as Promise<Session>
 
   logout = () => this.call('POST', '/auth/logout')
   sessions = () => this.call<DeviceSession[]>('GET', '/auth/sessions')

@@ -59,33 +59,68 @@ const GENERATED_DAYS = 30
 export interface GeneratedPassword { id: string; value: string; at: number }
 export const AUTO_LOCK_KEY = 'vsp.web.autoLock'
 
-function load<T>(key: string): T | null {
-  try { const s = localStorage.getItem(key); return s ? JSON.parse(s) as T : null } catch { return null }
-}
-function store(key: string, value: unknown) {
-  try { if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)) } catch { /* private mode */ }
+/** The synchronous key–value storage the store keeps its saved state in (`Storage` in a page). */
+export type KeyValue = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+/**
+ * What the store needs from where it runs. A page uses localStorage, sessionStorage and the Argon2 worker; the browser
+ * extension's background passes its own storage and Argon2, since a service worker has neither.
+ */
+export interface StoreHost {
+  /** Kept across restarts ("Remember this device"). */
+  local: KeyValue | null
+  /** Forgotten when the browser (or, in a page, the tab) closes. */
+  session: KeyValue | null
+  argon2: V.Argon2
+  /** Called with a listener for "signed out in another tab"; pages pass window's storage event. */
+  onSignedOutElsewhere?: (fn: () => void) => void
+  /** The Pass session's device name. */
+  deviceName?: string
 }
 
-function loadSaved(): { saved: Saved; remembered: boolean } | null {
+function pageStorage(which: 'localStorage' | 'sessionStorage'): KeyValue | null {
+  try { return typeof window !== 'undefined' ? window[which] : null } catch { return null }
+}
+
+function browserHost(): StoreHost {
+  return {
+    local: pageStorage('localStorage'),
+    session: pageStorage('sessionStorage'),
+    argon2,
+    onSignedOutElsewhere: (fn) => {
+      if (typeof window === 'undefined') return
+      window.addEventListener('storage', (e) => { if (e.key === SAVED_KEY && e.newValue == null) fn() })
+    },
+  }
+}
+
+function load<T>(area: KeyValue | null, key: string): T | null {
+  try { const s = area?.getItem(key); return s ? JSON.parse(s) as T : null } catch { return null }
+}
+function store(area: KeyValue | null, key: string, value: unknown) {
+  try { if (value == null) area?.removeItem(key); else area?.setItem(key, JSON.stringify(value)) } catch { /* private mode */ }
+}
+
+function loadSaved(host: StoreHost): { saved: Saved; remembered: boolean } | null {
   try {
-    const local = localStorage.getItem(SAVED_KEY)
+    const local = host.local?.getItem(SAVED_KEY)
     if (local) return { saved: JSON.parse(local) as Saved, remembered: true }
-    const tab = sessionStorage.getItem(SAVED_KEY)
+    const tab = host.session?.getItem(SAVED_KEY)
     if (tab) return { saved: JSON.parse(tab) as Saved, remembered: false }
   } catch { /* private mode */ }
   return null
 }
-function saveSaved(value: Saved | null, remember: boolean) {
+function saveSaved(host: StoreHost, value: Saved | null, remember: boolean) {
   try {
-    localStorage.removeItem(SAVED_KEY)
-    sessionStorage.removeItem(SAVED_KEY)
-    if (value) (remember ? localStorage : sessionStorage).setItem(SAVED_KEY, JSON.stringify(value))
+    host.local?.removeItem(SAVED_KEY)
+    host.session?.removeItem(SAVED_KEY)
+    if (value) (remember ? host.local : host.session)?.setItem(SAVED_KEY, JSON.stringify(value))
   } catch { /* private mode */ }
 }
 
 export class Failure extends Error {}
 
-class PassStore {
+export class PassStore {
   phase: Phase = { name: 'signIn' }
   email = ''
   account: Account | null = null
@@ -93,14 +128,15 @@ class PassStore {
   items: Item[] = []
   /** Newest first. Empty while locked. */
   generated: GeneratedPassword[] = []
-  selectedVault: string | null = load<string>(SELECTED_KEY)
+  selectedVault: string | null
   syncing = false
   syncError: string | null = null
   fingerprint = ''
   /** "Remember this device" on the sign-in screen; on by default. */
-  remember = load<boolean>(REMEMBER_KEY) ?? true
+  remember: boolean
 
-  private api = new PassClient()
+  private api: PassClient
+  private host: StoreHost
   private accountKey: Uint8Array | null = null
   private privateKeys: V.PrivateKeys | null = null
   private remoteVaults = new Map<string, RemoteVault>()
@@ -116,15 +152,19 @@ class PassStore {
   private listeners = new Set<() => void>()
   private version = 0
 
-  constructor() {
+  constructor(host: StoreHost = browserHost()) {
+    this.host = host
+    this.api = new PassClient(host.deviceName)
+    this.selectedVault = load<string>(host.local, SELECTED_KEY)
+    this.remember = load<boolean>(host.local, REMEMBER_KEY) ?? true
     this.api.onTokens = (refresh) => this.persist({ refreshToken: refresh })
     this.api.onSignedOut = () => this.forget()
     // Tabs share one rotating refresh token, so always refresh with the newest one any tab has stored
     this.api.latestRefresh = () => {
-      const s = loadSaved()?.saved
+      const s = loadSaved(this.host)?.saved
       return s?.refreshToken && s.account?.user_id === this.account?.user_id ? s.refreshToken : null
     }
-    const found = loadSaved()
+    const found = loadSaved(host)
     const saved = found?.saved
     if (found) this.remember = found.remembered
     if (saved?.account && saved.refreshToken) {
@@ -135,9 +175,7 @@ class PassStore {
       this.phase = { name: 'unlock', mode: saved.account.unlock_mode, previous: false }
     }
     // Signed out in another tab: sign out here too
-    window.addEventListener('storage', (e) => {
-      if (e.key === SAVED_KEY && e.newValue == null && this.remember && this.phase.name !== 'signIn') this.forget()
-    })
+    host.onSignedOutElsewhere?.(() => { if (this.remember && this.phase.name !== 'signIn') this.forget() })
   }
 
   // ─── Subscription ──────────────────────────────────────────────────────────
@@ -147,8 +185,8 @@ class PassStore {
   private changed() { this.version++; this.listeners.forEach((fn) => fn()) }
 
   private persist(patch: Partial<Saved>) {
-    const next = { ...(loadSaved()?.saved ?? {}), ...patch } as Saved
-    if (next.account && next.refreshToken) saveSaved(next, this.remember)
+    const next = { ...(loadSaved(this.host)?.saved ?? {}), ...patch } as Saved
+    if (next.account && next.refreshToken) saveSaved(this.host, next, this.remember)
   }
 
   // ─── Sign in ───────────────────────────────────────────────────────────────
@@ -156,7 +194,7 @@ class PassStore {
   /** Whether this browser keeps the session after the tab closes. */
   setRemember(remember: boolean) {
     this.remember = remember
-    store(REMEMBER_KEY, remember)
+    store(this.host.local, REMEMBER_KEY, remember)
     this.changed()
   }
 
@@ -228,7 +266,7 @@ class PassStore {
     const result = await this.api.signIn(tokens.accessToken)
     this.email = result.email
     if (!result.session) {
-      const created = await V.createAccount(password, argon2)
+      const created = await V.createAccount(password, this.host.argon2)
       this.pending = { password, signUp: created, cloudAccess: tokens.accessToken }
       this.phase = { name: 'recoveryKit', recoveryKey: V.recoveryKeyToText(created.recoveryKey) }
       return this.changed()
@@ -274,14 +312,14 @@ class PassStore {
   private adopt(session: Session) {
     this.account = session.account
     this.api.adopt(session)
-    saveSaved({
+    saveSaved(this.host, {
       email: session.account.email, refreshToken: session.refresh_token,
       cloudRefresh: this.cloudRefresh ?? undefined, account: session.account,
     } satisfies Saved, this.remember)
   }
 
   private async masterKey(password: string, account = this.account!) {
-    return argon2(V.normalizePassword(password), V.unb64(account.salt), account.kdf)
+    return this.host.argon2(V.normalizePassword(password), V.unb64(account.salt), account.kdf)
   }
 
   private async openAccount(password: string) {
@@ -336,8 +374,8 @@ class PassStore {
   }
 
   private forget() {
-    saveSaved(null, this.remember)
-    if (this.account) try { localStorage.removeItem(GENERATED_KEY(this.account.user_id)) } catch { /* storage blocked */ }
+    saveSaved(this.host, null, this.remember)
+    if (this.account) try { this.host.local?.removeItem(GENERATED_KEY(this.account.user_id)) } catch { /* storage blocked */ }
     this.lock()
     this.account = null
     this.cloudRefresh = null
@@ -356,7 +394,7 @@ class PassStore {
     this.generated = []
     if (!this.account || !this.accountKey) return
     try {
-      const raw = localStorage.getItem(GENERATED_KEY(this.account.user_id))
+      const raw = this.host.local?.getItem(GENERATED_KEY(this.account.user_id))
       if (!raw) return
       const list = await V.decryptJSON<GeneratedPassword[]>(this.generatedKey(), JSON.parse(raw), GENERATED_AAD)
       const since = Date.now() - GENERATED_DAYS * 86_400_000
@@ -368,9 +406,9 @@ class PassStore {
     if (!this.account || !this.accountKey) return
     const key = GENERATED_KEY(this.account.user_id)
     try {
-      if (!this.generated.length) { localStorage.removeItem(key); return }
+      if (!this.generated.length) { this.host.local?.removeItem(key); return }
       const sealed = await V.seal(this.generatedKey(), V.utf8(JSON.stringify(this.generated)), GENERATED_AAD)
-      localStorage.setItem(key, JSON.stringify(sealed))
+      this.host.local?.setItem(key, JSON.stringify(sealed))
     } catch { /* storage blocked: the list still lasts until the tab closes */ }
   }
 
@@ -463,7 +501,7 @@ class PassStore {
 
   selectVault(id: string | null) {
     this.selectedVault = id
-    store(SELECTED_KEY, id)
+    store(this.host.local, SELECTED_KEY, id)
     this.changed()
   }
 
@@ -658,7 +696,7 @@ class PassStore {
 
   private async reseal(password: string, unlockMode: Account['unlock_mode'], currentPassword: string) {
     const current = await this.currentAuthKey(currentPassword)
-    const creds = await V.newCredentials(password, this.accountKey!, argon2)
+    const creds = await V.newCredentials(password, this.accountKey!, this.host.argon2)
     await this.api.changePassword({ current_auth_key: current, unlock_mode: unlockMode, new: creds })
     this.account = {
       ...this.account!, kdf: creds.kdf, salt: creds.salt, account_key_password: creds.account_key_password, unlock_mode: unlockMode,
