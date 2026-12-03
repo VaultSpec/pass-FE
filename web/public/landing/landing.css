@@ -181,6 +181,15 @@ p { margin: 0; text-wrap: pretty; }
 }
 .hero .lead { margin: 20px auto 0; max-width: 520px; }
 .hero-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 16px; margin-top: 32px; }
+.release-note {
+  display: inline-flex; align-items: center; gap: 10px; max-width: 100%; margin-top: 20px; padding: 6px 14px 6px 6px;
+  border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: .875rem; line-height: 1.35;
+  text-align: left; transition: border-color .15s, color .15s;
+}
+.release-note:hover { color: inherit; border-color: var(--accent-text); }
+.release-note svg { width: 14px; height: 14px; flex: none; }
+.release-badge { flex: none; padding: 3px 9px; border-radius: 999px; background: var(--accent-text); color: #fff; font-size: .75rem; font-weight: 700; letter-spacing: .02em; }
+.platform .platform-meta { margin-top: 6px; color: var(--muted); font-size: .875rem; }
 
 .hero-stage {
   position: relative;
