@@ -50,8 +50,9 @@
         <h1>Privacy Policy</h1>
         <p class="legal-meta">VaultSpec Pass · Last updated: December 2026</p>
 
-        <p>VaultSpec Pass (“Pass”) is a password manager for iPhone, iPad, Mac, Android and the web at
-          <a href="https://pass.vaultspec.me/">pass.vaultspec.me</a>. This policy covers all of them, and this website. Where
+        <p>VaultSpec Pass (“Pass”) is a password manager for iPhone, iPad, Mac, Android, the web at
+          <a href="https://pass.vaultspec.me/">pass.vaultspec.me</a>, and as a browser extension for Chrome, Firefox and
+          Safari. This policy covers all of them, and this website. Where
           the apps differ, it says so. VaultSpec Authenticator has its own
           <a href="https://vaultspec.in/privacy">privacy policy</a>.</p>
 
@@ -96,6 +97,7 @@
           <li><b>Mac:</b> the computer name set in System Settings → General → Sharing.</li>
           <li><b>Android:</b> the manufacturer and model, for example “Google Pixel 9”.</li>
           <li><b>Web:</b> “Web browser”.</li>
+          <li><b>Browser extension:</b> the browser's name, for example “Chrome extension” or “Firefox extension”.</li>
         </ul>
         <p>On the web, your session is kept in your browser's local storage on pass.vaultspec.me. Signing out removes it.</p>
 
@@ -110,11 +112,41 @@
           <li><b>Password breach check</b> (iPhone, iPad and Mac, when you open Security Check): the app sends the first 5
             characters of a SHA-1 hash of each password to Have I Been Pwned, and compares the results on your device. Your
             passwords and their full hashes never leave the device.</li>
-          <li><b>Website icons</b> (web app): to show an icon next to a login, your browser asks Google's icon service for
+          <li><b>Website icons</b> (web app and browser extension): to show an icon next to a login, your browser asks Google's icon service for
             the icon of that website's domain, for example “github.com”. Google receives the domain and your IP address,
             but no usernames, passwords or other vault data.</li>
         </ul>
-        <p>Otherwise the apps talk only to our servers, pass-api.vaultspec.in and api.vaultspec.in, over HTTPS.</p>
+        <p>Otherwise the apps talk only to our servers, pass-api.vaultspec.in and api.vaultspec.in, and our encrypted
+          attachment storage, over HTTPS.</p>
+
+        <h2>Browser extension</h2>
+        <p>The VaultSpec Pass extension for Chrome, Firefox and Safari uses the same account and encryption as the apps. In
+          addition:</p>
+        <ul>
+          <li><b>Your vault stays in the extension.</b> While Pass is unlocked, your decrypted items are kept in the
+            extension's memory, never on disk. They're cleared when you lock it, when it locks itself after the time you
+            choose, or when you close the browser. The extension keeps its settings, your sign-in session and your
+            encrypted account keys in the browser's extension storage. With “Remember this device” off, the session is
+            kept only until the browser closes.</li>
+          <li><b>Sign-in fields.</b> If you allow access to all sites, the extension looks at the forms on the pages you
+            visit to find sign-in, sign-up and one-time-code fields. Without it, it does this only in the tab you open
+            Pass on. Depending on your AutoFill settings, it fills a login when you click a field or when the page loads,
+            but only into the site the login was saved for.</li>
+          <li><b>Saving logins.</b> When you send a form with a password, the extension reads the username and password to
+            offer to save or update the login. They stay in the extension's memory for a few minutes, and are saved,
+            encrypted, only if you choose Save. After filling a login that has a one-time code, the extension remembers
+            the tab, site and login for 5 minutes, in memory, to fill the code on the next step.</li>
+          <li><b>Websites can't see your vault</b> or the extension's menus and prompts.</li>
+          <li><b>Scan QR code</b> takes a picture of the visible part of the current tab to read a two-factor setup code.
+            The picture is read on your device and isn't stored or sent anywhere.</li>
+          <li><b>Sites you choose never to save logins for</b> are kept in the extension's storage, in that browser only.</li>
+          <li><b>VaultSpec Pass for Mac</b> (optional): if you connect the extension to the Mac app, you can unlock the
+            extension with Touch ID or your Mac password there, and lock both together. They talk directly on your
+            computer, never over the network. The first time, both show the same code for you to confirm. Each unlock
+            needs your approval in the app, which then passes your account key, encrypted so only this extension can open
+            it. The app remembers which browsers you connected; the extension sends it nothing from your vault.</li>
+        </ul>
+        <p>The extension has no advertising, analytics or tracking.</p>
 
         <h2>On your device</h2>
         <ul>
