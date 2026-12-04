@@ -117,7 +117,7 @@ export const cloud = {
     request(CLOUD_API, 'POST', '/auth/approval', { id, pollToken }) as Promise<{ status: 'pending' } | ({ status: 'approved' } & CloudTokens)>,
   register: (email: string, password: string) => request(CLOUD_API, 'POST', '/auth/register', { email, password }),
   verify: (email: string, password: string, code: string) =>
-    request(CLOUD_API, 'POST', '/auth/login/verify', { email, password, code, app: 'pass' }) as Promise<CloudTokens>,
+    request(CLOUD_API, 'POST', '/auth/login/verify', { email, password, code, app: 'pass', device: 'web' }) as Promise<CloudTokens>,
   refresh: (refreshToken: string) =>
     request(CLOUD_API, 'POST', '/auth/refresh', { refreshToken }) as Promise<CloudTokens>,
   changePassword: (access: string, currentPassword: string, newPassword: string) =>
