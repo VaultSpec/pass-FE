@@ -107,6 +107,13 @@
           counters keyed by a hash of the IP address or account, which expire within an hour. Our server logs record the method
           and path of each request, and don't contain your IP address, request bodies, passwords or vault contents.</p>
 
+        <h2>Sign-in alerts</h2>
+        <p>After every new sign-in to your VaultSpec account we email you which app signed in, the browser and system it
+          reported, its IP address and an approximate location, with a link to change your password if it wasn't you. Phones
+          with VaultSpec Authenticator that approve your sign-ins get a short notification too. The location is looked up on
+          our own server in the free city database from <a href="https://db-ip.com">DB-IP</a> (licensed under CC BY 4.0).
+          The IP address isn't sent to anyone else for this, and neither it nor the location is stored.</p>
+
         <h2>What the apps send to others</h2>
         <ul>
           <li><b>Password breach check</b> (iPhone, iPad and Mac, when you open Security Check): the app sends the first 5
@@ -165,7 +172,7 @@
           <li><b>Railway</b> hosts our servers, databases and encrypted attachment storage, in Singapore. It carries the
             network traffic to and from our servers and may keep its own connection logs, which can include IP addresses.</li>
           <li><b>Resend</b> delivers our emails. It processes your email address and the messages we send you, such as
-            one-time codes, and keeps delivery records.</li>
+            one-time codes and sign-in alerts, and keeps delivery records.</li>
         </ul>
         <p>These providers may process data in countries other than your own.</p>
 
