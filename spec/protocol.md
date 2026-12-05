@@ -154,6 +154,8 @@ top-level strings; blank ones are left out. Dates are `YYYY-MM-DD`.
 | `email_account` | `email`, `password`, `imap_server`, `smtp_server` |
 | `passport` | `full_name`, `passport_number`, `nationality`, `issued`, `expires` |
 | `driver_license` | `full_name`, `license_number`, `license_class`, `authority`, `expires` |
+| `aadhaar` | `full_name`, `aadhaar_number` (12 digits, as typed), `vid` (16-digit Virtual ID), `birthday`, `address` |
+| `pan` | `full_name`, `pan_number` (10 characters, e.g. `ABCDE1234F`), `father_name`, `birthday` |
 | `membership` | `organization`, `member_name`, `member_id`, `pin`, `expires` |
 | `one_time_code` | `issuer`, `username`, `totp` (a code without a password, e.g. for an account signed in elsewhere) |
 | `environment` | `project`, `stage`, `variables` (array, see *Environments*) |

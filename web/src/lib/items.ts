@@ -21,7 +21,7 @@ export interface FieldSpec { key: string; label: string; kind: FieldKind }
 export type ItemType =
   | 'login' | 'password' | 'note' | 'api_credential' | 'card' | 'identity' | 'bank_account' | 'wifi' | 'ssh_key'
   | 'database' | 'server' | 'software_license' | 'crypto_wallet' | 'email_account' | 'passport' | 'driver_license'
-  | 'membership' | 'one_time_code' | 'environment'
+  | 'aadhaar' | 'pan' | 'membership' | 'one_time_code' | 'environment'
 
 const f = (key: string, label: string, kind: FieldKind = 'text'): FieldSpec => ({ key, label, kind })
 
@@ -42,6 +42,8 @@ export const TYPES: Record<ItemType, { label: string; fields: FieldSpec[] }> = {
   email_account: { label: 'Email Account', fields: [f('email', 'Email', 'email'), f('password', 'Password', 'concealed'), f('imap_server', 'IMAP Server'), f('smtp_server', 'SMTP Server')] },
   passport: { label: 'Passport', fields: [f('full_name', 'Full Name'), f('passport_number', 'Passport Number'), f('nationality', 'Nationality'), f('issued', 'Issued', 'date'), f('expires', 'Expires', 'date')] },
   driver_license: { label: 'Driver License', fields: [f('full_name', 'Full Name'), f('license_number', 'License Number'), f('license_class', 'Class'), f('authority', 'Issuing Authority'), f('expires', 'Expires', 'date')] },
+  aadhaar: { label: 'Aadhaar', fields: [f('full_name', 'Full Name'), f('aadhaar_number', 'Aadhaar Number', 'concealed'), f('vid', 'Virtual ID (VID)', 'concealed'), f('birthday', 'Date of Birth', 'date'), f('address', 'Address', 'multiline')] },
+  pan: { label: 'PAN Card', fields: [f('full_name', 'Full Name'), f('pan_number', 'PAN'), f('father_name', "Father's Name"), f('birthday', 'Date of Birth', 'date')] },
   membership: { label: 'Membership', fields: [f('organization', 'Organization'), f('member_name', 'Member Name'), f('member_id', 'Member ID'), f('pin', 'PIN', 'concealed'), f('expires', 'Expires', 'date')] },
   one_time_code: { label: 'One-Time Code', fields: [f('issuer', 'Issuer'), f('username', 'Account'), f('totp', 'One-Time Password', 'totp')] },
   environment: { label: 'Environment', fields: [f('project', 'Project'), f('stage', 'Stage')] },
@@ -53,7 +55,7 @@ export const isKnownType = (t: unknown): t is ItemType => typeof t === 'string' 
 export const NEW_ITEM_GROUPS: [string, ItemType[]][] = [
   ['Popular', ['login', 'password', 'note', 'one_time_code', 'api_credential']],
   ['Finance', ['card', 'bank_account', 'crypto_wallet']],
-  ['Identity', ['identity', 'passport', 'driver_license', 'membership']],
+  ['Identity', ['identity', 'aadhaar', 'pan', 'passport', 'driver_license', 'membership']],
   ['Infrastructure', ['server', 'database', 'ssh_key', 'environment', 'wifi', 'email_account', 'software_license']],
 ]
 
@@ -107,6 +109,8 @@ export function subtitle(p: Payload): string {
     case 'crypto_wallet': return text(p, 'network')
     case 'passport': return text(p, 'full_name')
     case 'driver_license': return text(p, 'full_name')
+    case 'aadhaar': return text(p, 'full_name')
+    case 'pan': return [text(p, 'full_name'), text(p, 'pan_number')].filter(Boolean).join(' · ')
     case 'membership': return text(p, 'organization')
     case 'one_time_code': return text(p, 'username') || text(p, 'issuer')
     case 'software_license': return text(p, 'version') || text(p, 'licensed_to')

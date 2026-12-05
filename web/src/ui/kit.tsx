@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import type { ReactNode } from 'react'
 import {
   AlertCircle, Braces, Briefcase, Building2, Check, Code2, Copy, CreditCard, Database, Eye, EyeOff, FileKey2, FileText, Folder,
-  Gem, Globe, Home, IdCard, Key, KeyRound, Landmark, Lock, Mail, Plane, Server, Shield, ShoppingBag, Star, StickyNote, Timer,
+  Gem, Globe, Home, IdCard, Fingerprint, IndianRupee, Key, KeyRound, Landmark, Lock, Mail, Plane, Server, Shield, ShoppingBag, Star, StickyNote, Timer,
   Ticket, User, Users, Wallet, Wifi, X,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -58,6 +58,8 @@ export const TYPE_ICON: Record<ItemType, { icon: LucideIcon; tint: string }> = {
   email_account: { icon: Mail, tint: '#38BDF8' },
   passport: { icon: Plane, tint: '#C084FC' },
   driver_license: { icon: IdCard, tint: '#4ADE80' },
+  aadhaar: { icon: Fingerprint, tint: '#FB923C' },
+  pan: { icon: IndianRupee, tint: '#60A5FA' },
   membership: { icon: Gem, tint: '#FB7185' },
   one_time_code: { icon: Timer, tint: '#5EEAD4' },
   environment: { icon: Braces, tint: '#86EFAC' },
