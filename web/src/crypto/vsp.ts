@@ -204,6 +204,10 @@ export function fingerprint(k: PublicKeys): string {
 
 export const bundleMessage = (k: PublicKeys) => concat(utf8('vsp:v1:public-keys:'), encodedPublic(k))
 
+/** Signed to replace a forgotten second password from a device where the vault is open (protocol §5). */
+export const resetUnlockMessage = (userId: string, salt: Uint8Array, authKey: Uint8Array) =>
+  concat(utf8(`vsp:v1:reset-unlock:${userId}:`), salt, authKey)
+
 export function sign(priv: PrivateKeys, message: Uint8Array): Signature {
   const ml = ml_dsa65.keygen(priv.mldsa65).secretKey
   return { v: VERSION, ed25519: b64(ed25519.sign(message, priv.ed25519)), mldsa65: b64(ml_dsa65.sign(message, ml)) }

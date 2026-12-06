@@ -212,14 +212,18 @@ function ExtraSecurity({ onClose }: { onClose: () => void }) {
   const store = useStore()
   const toast = useToast()
   const on = store.account?.unlock_mode === 'second_password'
-  const [mode, setMode] = useState<'set' | 'remove'>(on ? 'remove' : 'set')
+  const [mode, setMode] = useState<'set' | 'remove' | 'forgot'>(on ? 'remove' : 'set')
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
   const { working, error, setError, run } = useForm()
 
   const submit = () => {
-    if (mode === 'set') {
+    if (mode === 'forgot') {
+      if (next.length < 10) return setError('Use at least 10 characters.')
+      if (next !== confirm) return setError('The passwords don’t match.')
+      void run(async () => { await store.resetSecondPassword(current, next); toast('New second password set'); onClose() })
+    } else if (mode === 'set') {
       if (next.length < 10) return setError('Use at least 10 characters.')
       if (next !== confirm) return setError('The passwords don’t match.')
       void run(async () => { await store.setSecondPassword(current, next); toast(on ? 'Second password changed' : 'Second password on'); onClose() })
@@ -231,8 +235,8 @@ function ExtraSecurity({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Second password" onClose={onClose} footer={<>
       <Button variant="secondary" onClick={onClose} disabled={working}>Cancel</Button>
-      <Button variant={mode === 'remove' ? 'danger' : 'primary'} onClick={submit} working={working} disabled={!current || !next || (mode === 'set' && !confirm)}>
-        {mode === 'remove' ? 'Turn Off' : on ? 'Change' : 'Turn On'}
+      <Button variant={mode === 'remove' ? 'danger' : 'primary'} onClick={submit} working={working} disabled={!current || !next || (mode !== 'remove' && !confirm)}>
+        {mode === 'remove' ? 'Turn Off' : mode === 'forgot' ? 'Set New Password' : on ? 'Change' : 'Turn On'}
       </Button>
     </>}>
       <p className="muted small">A second password, separate from your account password, unlocks your vault. Someone who learns your account password still can’t open it. If you forget it, only your recovery key gets you back in.</p>
@@ -240,9 +244,15 @@ function ExtraSecurity({ onClose }: { onClose: () => void }) {
         <div className="segmented" role="group">
           <button aria-pressed={mode === 'remove'} onClick={() => setMode('remove')}>Turn off</button>
           <button aria-pressed={mode === 'set'} onClick={() => setMode('set')}>Change</button>
+          <button aria-pressed={mode === 'forgot'} onClick={() => setMode('forgot')}>Forgot it</button>
         </div>
       ) : null}
-      {mode === 'set' ? <>
+      {mode === 'forgot' ? <>
+        <p className="muted small">Your vault is open on this device, so you can set a new second password with your account password. Other devices are signed out. If you’re signed out everywhere, only your recovery key can open your vault: we can’t reset a second password.</p>
+        <Field label="Account password"><PasswordInput value={current} onChange={setCurrent} autoFocus mono={false} /></Field>
+        <Field label="New second password" hint="At least 10 characters, different from your account password."><PasswordInput value={next} onChange={setNext} autoComplete="new-password" mono={false} /></Field>
+        <Field label="Confirm"><PasswordInput value={confirm} onChange={setConfirm} autoComplete="new-password" mono={false} /></Field>
+      </> : mode === 'set' ? <>
         <Field label={on ? 'Current second password' : 'Account password'}><PasswordInput value={current} onChange={setCurrent} autoFocus mono={false} /></Field>
         <Field label={on ? 'New second password' : 'Second password'} hint="At least 10 characters, different from your account password."><PasswordInput value={next} onChange={setNext} autoComplete="new-password" mono={false} /></Field>
         <Field label="Confirm"><PasswordInput value={confirm} onChange={setConfirm} autoComplete="new-password" mono={false} /></Field>

@@ -86,3 +86,10 @@ describe('protocol vectors', () => {
     }
   })
 })
+
+it('reset-unlock message matches the server', () => {
+  // From vaultspec_shared.protocol.reset_unlock_message with the same inputs
+  const msg = V.resetUnlockMessage('5d0c2f1e-0000-4000-8000-000000000001',
+    Uint8Array.from({ length: 16 }, (_, i) => i), Uint8Array.from({ length: 32 }, (_, i) => i))
+  expect(V.b64(msg)).toBe('dnNwOnYxOnJlc2V0LXVubG9jazo1ZDBjMmYxZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDE6AAECAwQFBgcICQoLDA0ODwABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f')
+})

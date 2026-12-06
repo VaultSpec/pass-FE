@@ -147,6 +147,7 @@ export class PassStore {
     cloudAccess?: string
     signUp?: V.NewAccount
     session?: Session
+    recovery?: { authKey: string; accountKey: Uint8Array }
   } = {}
   private cloudRefresh: string | null = null
   private listeners = new Set<() => void>()
@@ -341,6 +342,56 @@ export class PassStore {
         ? 'That second password isn’t right.'
         : 'That password doesn’t open this vault.')
     }
+    await this.ready()
+  }
+
+  /**
+   * Forgot the password that unlocks the vault, with no device where it's open: the recovery key opens the
+   * vault's recovery slot, and Pass emails a code to the account's address. Finish with [recoverFinish].
+   */
+  async recoverStart(recoveryKeyText: string) {
+    let key: Uint8Array
+    try {
+      key = V.recoveryKeyFromText(recoveryKeyText)
+    } catch {
+      throw new Failure('That isn’t a recovery key. Check it and try again.')
+    }
+    const authKey = V.b64(V.deriveRecoveryAuthKey(key))
+    let slot: V.Envelope
+    try {
+      slot = (await this.api.recoverStart(this.account?.email ?? this.email, authKey)).account_key_recovery
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'invalid_credentials') throw new Failure('That recovery key doesn’t match this account.')
+      throw e
+    }
+    const accountKey = await V.open(key, slot, V.AAD.accountKeyRecovery)
+    this.pending = { ...this.pending, recovery: { authKey, accountKey } }
+  }
+
+  /**
+   * The emailed code and a new unlock password: a new second password, or the account password (checked with
+   * VaultSpec Cloud first). Signs out every other device and opens the vault here.
+   */
+  async recoverFinish(code: string, password: string, unlockMode: Account['unlock_mode']) {
+    const recovery = this.pending.recovery
+    if (!recovery) throw new Failure('Start again with your recovery key.')
+    if (unlockMode === 'account') {
+      try {
+        await cloud.verifyPassword(await this.cloudAccess(), password)
+      } catch {
+        throw new Failure('Your account password isn’t right.')
+      }
+    }
+    const creds = await V.newCredentials(password, recovery.accountKey, this.host.argon2)
+    const session = await this.api.recoverFinish({
+      email: this.account?.email ?? this.email, recovery_auth_key: recovery.authKey, code: code.trim(), new: creds, unlock_mode: unlockMode,
+    })
+    this.adopt(session)
+    const json = await V.decryptJSON<V.KeysJSON>(recovery.accountKey, session.account.private_keys, V.AAD.privateKeys)
+    this.accountKey = recovery.accountKey
+    this.privateKeys = V.keysFromJSON(json)
+    this.fingerprint = V.fingerprint(V.publicKeysOf(this.privateKeys))
+    this.pending = {}
     await this.ready()
   }
 
@@ -740,6 +791,26 @@ export class PassStore {
       throw new Failure(this.account!.unlock_mode === 'account' ? 'Your account password isn’t right.' : 'Your current second password isn’t right.')
     }
     await this.reseal(second, 'second_password', accountOrOldSecond)
+  }
+
+  /**
+   * Forgot the second password: replaces it from here, where the vault is open, with the account password.
+   * Signed with the account's keys, so only a device with the open vault can do it. There's no email reset.
+   */
+  async resetSecondPassword(accountPassword: string, second: string) {
+    if (!this.accountKey || !this.privateKeys) throw new Failure('Unlock your vault first.')
+    const access = await this.cloudAccess()
+    const creds = await V.newCredentials(second, this.accountKey, this.host.argon2)
+    const signature = V.sign(this.privateKeys, V.resetUnlockMessage(this.account!.user_id, V.unb64(creds.salt), V.unb64(creds.auth_key)))
+    try {
+      await this.api.resetSecondPassword({ cloud_token: access, account_password: accountPassword, new: creds, signature })
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'invalid_credentials') throw new Failure('Your account password isn’t right.')
+      throw e
+    }
+    this.account = { ...this.account!, kdf: creds.kdf, salt: creds.salt, account_key_password: creds.account_key_password }
+    this.persist({ account: this.account })
+    this.changed()
   }
 
   async removeSecondPassword(second: string, accountPassword: string) {

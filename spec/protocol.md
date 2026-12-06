@@ -111,6 +111,7 @@ A signature is valid only if **both** parts verify.
 |---|---|---|
 | `"vsp:v1:public-keys:" ‖ encoded(public)` | The keys themselves | Proves the uploader holds them (sign-up) |
 | `"vsp:v1:rotate:" ‖ user_id ‖ ":" ‖ encoded(new public)` | The **current** keys | Key rotation; a stolen session can't swap keys |
+| `"vsp:v1:reset-unlock:" ‖ user_id ‖ ":" ‖ salt (16 bytes) ‖ authKey (32 bytes)` | The account's keys | Replacing a forgotten second password from a device where the vault is open (`POST /auth/second-password/reset`, which also needs the account password); a stolen session can't lock the owner out |
 
 ## 6. Vaults and items
 

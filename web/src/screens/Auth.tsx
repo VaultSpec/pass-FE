@@ -230,7 +230,9 @@ export function RecoveryKit({ recoveryKey }: { recoveryKey: string }) {
 export function Unlock({ mode, previous }: { mode: 'account' | 'second_password'; previous: boolean }) {
   const store = useStore()
   const [password, setPassword] = useState('')
+  const [forgot, setForgot] = useState(false)
   const { working, error, run } = useAction()
+  if (forgot) return <ForgotUnlock mode={mode} onBack={() => setForgot(false)} />
   return (
     <AuthFrame
       title="Unlock your vault"
@@ -245,6 +247,88 @@ export function Unlock({ mode, previous }: { mode: 'account' | 'second_password'
         </Field>
         <ErrorText>{error}</ErrorText>
         <Button size="lg" block working={working} disabled={!password}>{working ? 'Unlocking…' : 'Unlock'}</Button>
+        {mode === 'second_password' || previous
+          ? <p className="hint" style={{ textAlign: 'center' }}><button type="button" className="link-btn" onClick={() => setForgot(true)}>
+              {mode === 'second_password' ? 'Forgot your second password?' : 'Forgot your previous password?'}</button></p>
+          : null}
+      </form>
+    </AuthFrame>
+  )
+}
+
+/**
+ * Forgot the password that opens the vault. We can't reset it: it never reaches us. It can be replaced on a
+ * device where the vault is still open, or with the recovery key; without either, the vault stays locked.
+ */
+function ForgotUnlock({ mode, onBack }: { mode: 'account' | 'second_password'; onBack: () => void }) {
+  const [step, setStep] = useState<'options' | 'key' | 'code'>('options')
+  const [key, setKey] = useState('')
+  const [code, setCode] = useState('')
+  const [next, setNext] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [unlockMode, setUnlockMode] = useState<'second_password' | 'account'>(mode === 'second_password' ? 'second_password' : 'account')
+  const { working, error, setError, run } = useAction()
+  const what = mode === 'second_password' ? 'second password' : 'previous account password'
+  const back = <button className="link-btn" onClick={onBack}><ArrowLeft size={14} style={{ verticalAlign: '-2px' }} /> Back to unlock</button>
+
+  if (step === 'options') {
+    return (
+      <AuthFrame title={`Forgot your ${what}?`} subtitle="It encrypts your vault and never reaches VaultSpec, so we can’t reset it for you." foot={back}>
+        <div className="stack" style={{ gap: 14 }}>
+          {mode === 'second_password' ? <div className="auth-option">
+            <b>On a device where Pass is open</b>
+            <p className="hint">If your vault is open on another device, or opens there with Face ID, Touch ID or your fingerprint, set a new
+              second password there: Settings, Second password, Forgot it. You’ll need your account password.</p>
+          </div> : null}
+          <div className="auth-option">
+            <b>With your recovery key</b>
+            <p className="hint">The key you saved when you set up Pass. We’ll email a code to your account’s address.</p>
+            <Button variant="secondary" onClick={() => setStep('key')}>Use Recovery Key</Button>
+          </div>
+          <p className="hint" style={{ textAlign: 'center' }}>
+            {mode === 'second_password'
+              ? 'Without an open device or your recovery key, your vault can’t be opened, and no one at VaultSpec can open it for you.'
+              : 'Without your recovery key, the vault can’t be opened with your new password, and no one at VaultSpec can open it for you.'}
+          </p>
+        </div>
+      </AuthFrame>
+    )
+  }
+
+  if (step === 'key') {
+    return (
+      <AuthFrame title="Enter your recovery key" subtitle="52 characters, from the recovery kit you saved." foot={back}>
+        <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); void run(async () => { await passStore.recoverStart(key); setStep('code') }) }}>
+          <Field label="Recovery key"><input className="input mono" value={key} onChange={(e) => setKey(e.target.value)} autoFocus autoComplete="off" spellCheck={false} /></Field>
+          <ErrorText>{error}</ErrorText>
+          <Button size="lg" block working={working} disabled={!key.trim()}>Continue</Button>
+        </form>
+      </AuthFrame>
+    )
+  }
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (unlockMode === 'second_password') {
+      if (next.length < 10) return setError('Use at least 10 characters.')
+      if (next !== confirm) return setError('The passwords don’t match.')
+    }
+    void run(() => passStore.recoverFinish(code, next, unlockMode))
+  }
+  return (
+    <AuthFrame title="Choose how your vault unlocks" subtitle="We emailed a 6-digit code to your account’s address. Every other device will be signed out." foot={back}>
+      <form className="stack" style={{ gap: 16 }} onSubmit={submit}>
+        <Field label="Code from the email"><input className="input mono" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" autoFocus /></Field>
+        <div className="segmented" role="group">
+          <button type="button" aria-pressed={unlockMode === 'second_password'} onClick={() => setUnlockMode('second_password')}>New second password</button>
+          <button type="button" aria-pressed={unlockMode === 'account'} onClick={() => setUnlockMode('account')}>My account password</button>
+        </div>
+        {unlockMode === 'second_password' ? <>
+          <Field label="New second password" hint="At least 10 characters, different from your account password."><PasswordInput value={next} onChange={setNext} autoComplete="new-password" mono={false} /></Field>
+          <Field label="Confirm"><PasswordInput value={confirm} onChange={setConfirm} autoComplete="new-password" mono={false} /></Field>
+        </> : <Field label="Account password" hint="Your current VaultSpec account password."><PasswordInput value={next} onChange={setNext} mono={false} /></Field>}
+        <ErrorText>{error}</ErrorText>
+        <Button size="lg" block working={working} disabled={code.length !== 6 || !next}>Open Vault</Button>
       </form>
     </AuthFrame>
   )

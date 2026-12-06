@@ -198,6 +198,14 @@ export class PassClient {
     }
   }
 
+  /** Recovery step 1: the recovery key proves itself; Pass emails a code and returns the recovery slot. */
+  recoverStart = (email: string, recoveryAuthKey: string) =>
+    request(PASS_API, 'POST', '/auth/recover/start', { email, recovery_auth_key: recoveryAuthKey }) as
+      Promise<{ account_key_recovery: Envelope }>
+  /** Recovery step 2: the emailed code and the vault's new password. Every other device is signed out. */
+  recoverFinish = (body: { email: string; recovery_auth_key: string; code: string; new: Record<string, unknown>; unlock_mode: Account['unlock_mode'] }) =>
+    request(PASS_API, 'POST', '/auth/recover/finish', { ...body, device_name: this.deviceName }) as Promise<Session>
+
   signIn = (cloudToken: string) =>
     request(PASS_API, 'POST', '/auth/cloud', { cloud_token: cloudToken, device_name: this.deviceName }) as
       Promise<{ status: 'signed_in' | 'setup_required'; email: string; session: Session | null }>
@@ -210,6 +218,9 @@ export class PassClient {
   endSession = (id: string) => this.call('DELETE', `/auth/sessions/${id}`)
   changePassword = (body: { current_auth_key: string; unlock_mode: string; new: Record<string, unknown> }) =>
     this.call('POST', '/auth/password', body)
+  /** Forgot the second password: replace it from this device, where the vault is open. */
+  resetSecondPassword = (body: { cloud_token: string; account_password: string; new: Record<string, unknown>; signature: Signature }) =>
+    this.call('POST', '/auth/second-password/reset', { ...body, unlock_mode: 'second_password' })
   deleteAccount = (authKey: string) => this.call('DELETE', '/auth/account', { auth_key: authKey })
 
   sync = (since: number) => this.call<SyncResult>('GET', `/sync?since=${since}`)
