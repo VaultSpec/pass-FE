@@ -4,11 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="light" />
-  <meta name="theme-color" content="#F4F4F5" />
-  <title>VaultSpec: security tools that keep your secrets yours</title>
-  <meta name="description" content="VaultSpec makes open-source, end-to-end encrypted security apps: VaultSpec Pass for passwords, passkeys and SSH keys, and VaultSpec Authenticator for two-factor codes." />
-  <meta property="og:title" content="VaultSpec" />
-  <meta property="og:description" content="Open-source, end-to-end encrypted security apps. No ads, no tracking." />
+  <meta name="theme-color" content="#0e1a2b" />
+  <title>VaultSpec: security you can check for yourself</title>
+  <meta name="description" content="VaultSpec makes open-source security apps that encrypt everything on your device: VaultSpec Pass for passwords, passkeys and SSH keys, and VaultSpec Authenticator for two-factor codes." />
+  <meta property="og:title" content="VaultSpec: security you can check for yourself" />
+  <meta property="og:description" content="Open-source security apps. Encrypted on your device, with no ads and no tracking." />
   <meta property="og:image" content="https://vaultspec.me/landing/screenshots/vault-light.webp" />
   <link rel="icon" href="/logo.svg" type="image/svg+xml" />
   <link rel="canonical" href="https://vaultspec.me/" />
@@ -17,131 +17,280 @@
   <script src="/landing/menu.js" defer></script>
 </head>
 <body>
+  <!-- chrome:sprite -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
-      <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
-      <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
-      <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
-      <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></symbol>
-      <symbol id="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c5 0 9 4.5 10 7a13 13 0 0 1-2.6 3.6M6.5 6.6C4.2 8 2.6 10.1 2 12c1 2.5 5 7 10 7a9.7 9.7 0 0 0 4.4-1.1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></symbol>
+      <symbol id="i-tablet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2.5"/><path d="M11 18h2"/></symbol>
+      <symbol id="i-laptop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+      <symbol id="i-puzzle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4a2 2 0 1 1 4 0v2h4v4h-2a2 2 0 1 0 0 4h2v4h-4v-2a2 2 0 1 0-4 0v2H6v-4h2a2 2 0 1 0 0-4H6V6h4z"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5v-17c0-.59.34-1.11.84-1.35L13.69 12l-9.85 9.85c-.5-.25-.84-.76-.84-1.35m13.81-5.38L6.05 21.34l8.49-8.49zm3.35-4.31c.34.27.59.69.59 1.19s-.22.9-.57 1.18l-2.29 1.32-2.5-2.5 2.5-2.5zM6.05 2.66l10.76 6.22-2.27 2.27z"/></symbol>
+      <symbol id="i-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.8 1.3 3.49 1 .1-.78.42-1.31.76-1.61-2.66-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3"/></symbol>
     </defs>
   </svg>
+  <!-- /chrome:sprite -->
 
+  <!-- chrome:header -->
   <a class="skip" href="#top">Skip to content</a>
-  <header class="nav">
+  <header class="site-header">
     <div class="wrap">
       <a class="brand" href="/" aria-label="VaultSpec home"><img src="/logo.svg" alt="" width="30" height="30" />VaultSpec</a>
-      <nav class="nav-links" aria-label="Sections">
-        <a href="#products">Products</a>
-        <a href="#principles">Principles</a>
-        <a href="/docs/">Docs</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="https://github.com/VaultSpec">GitHub</a>
+      <nav class="nav-main" aria-label="Site">
+        <details class="drop">
+          <summary>Products</summary>
+          <div class="drop-panel products">
+            <a class="drop-item" href="/pass/"><img src="/logo.svg" alt="" width="40" height="40" /><b>VaultSpec Pass</b><span>Passwords, passkeys, codes and SSH keys</span></a>
+            <a class="drop-item" href="/authenticator/"><img src="/landing/authenticator.svg" alt="" width="40" height="40" /><b>VaultSpec Authenticator</b><span>Two-factor codes, offline, no account needed</span></a>
+            <a class="drop-item" href="/#business"><img src="/landing/art/seal-business.svg" alt="" width="40" height="40" /><b>VaultSpec for Business <em class="soon">Soon</em></b><span>Pass for teams. Tell us what you need</span></a>
+          </div>
+        </details>
+        <a href="/#security">Security</a>
+        <details class="drop">
+          <summary>Resources</summary>
+          <div class="drop-panel resources">
+            <div class="drop-col">
+              <p>Get the apps</p>
+              <a href="/pass/#download">Download Pass<small>Mac, web, iPhone and Android</small></a>
+              <a href="/authenticator/#download">Download Authenticator<small>App Store and Google Play</small></a>
+              <a href="https://github.com/VaultSpec/pass-ios/releases">Release notes<small>What changed in each version</small></a>
+            </div>
+            <div class="drop-col">
+              <p>Learn and get help</p>
+              <a href="/docs/">Pass for developers<small>SSH, the vsp command, coding agents</small></a>
+              <a href="/privacy/">Privacy policy</a>
+              <a href="https://github.com/VaultSpec">Source code</a>
+              <a href="mailto:support@vaultspec.in">Contact support</a>
+            </div>
+          </div>
+        </details>
+        <a href="/#business">Business</a>
       </nav>
       <div class="nav-cta">
-        <a class="btn btn-ghost" href="https://pass.vaultspec.me/">Sign in to Pass</a>
+        <a class="signin" href="https://pass.vaultspec.me/">Sign in</a>
+        <a class="btn btn-primary btn-small" href="/pass/#download">Get Pass</a>
         <details class="menu">
-          <summary aria-label="Sections"><svg aria-hidden="true"><use href="#i-menu" /></svg></summary>
-          <nav class="menu-panel" aria-label="Sections">
-            <a href="#products">Products</a>
-            <a href="#principles">Principles</a>
-            <a href="/privacy/">Privacy</a>
-            <a href="https://github.com/VaultSpec">GitHub</a>
+          <summary aria-label="Menu"><svg aria-hidden="true"><use href="#i-menu" /></svg></summary>
+          <nav class="menu-panel" aria-label="Site">
+            <p>Products</p>
+            <a href="/pass/">VaultSpec Pass</a>
+            <a href="/authenticator/">VaultSpec Authenticator</a>
+            <a href="/#business">VaultSpec for Business</a>
+            <p>Resources</p>
+            <a href="/pass/#download">Download Pass</a>
+            <a href="/authenticator/#download">Download Authenticator</a>
+            <a href="/docs/">Pass for developers</a>
+            <a href="/privacy/">Privacy policy</a>
+            <a href="https://github.com/VaultSpec">Source code</a>
+            <p>Company</p>
+            <a href="/#security">How we keep your data safe</a>
             <a href="https://pass.vaultspec.me/">Sign in to Pass</a>
+            <a class="btn btn-primary" href="/pass/#download">Get Pass</a>
           </nav>
         </details>
       </div>
     </div>
   </header>
+  <!-- /chrome:header -->
 
   <main id="top">
-    <section class="hero hero-home">
+    <section class="cover navy" aria-labelledby="cover-title">
+      <div class="cover-art" aria-hidden="true"><img src="/landing/art/rosette.svg" alt="" width="920" height="920" fetchpriority="high" /></div>
       <div class="wrap">
-        <div class="hero-copy">
-          <h1>Your secrets,<br /><span class="accent">kept yours.</span></h1>
-          <p class="lead">Open-source security apps, encrypted on your device before anything is synced. No ads, no tracking.</p>
+        <h1 id="cover-title">Security you can <span class="iris">check for yourself.</span></h1>
+        <p class="lede">VaultSpec makes the apps that guard your accounts: passwords, passkeys, two-factor codes and SSH keys. Everything is encrypted on your device before it goes anywhere, and every line of the apps is public.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="#products">See our apps</a>
+          <a class="btn btn-ghost" href="#security">How we protect your data</a>
+        </div>
+      </div>
+      <div class="cover-foot"><div class="wrap"><div class="micro" aria-hidden="true"></div></div></div>
+    </section>
+
+    <section class="section" id="products" aria-labelledby="products-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="products-title">Two apps, one account.</h2>
+          <p>Use either on its own or both together. One VaultSpec account signs you in to each, and both follow the same rules about your data.</p>
+        </div>
+
+        <div class="products">
+          <article class="product product-pass">
+            <img class="product-seal" src="/landing/art/seal-pass.svg" alt="" width="240" height="240" loading="lazy" />
+            <div class="product-body">
+              <div class="product-name"><img src="/logo.svg" alt="" width="52" height="52" /><h3>VaultSpec Pass<small>Password manager</small></h3></div>
+              <p>Passwords, passkeys, two-factor codes and SSH keys in one vault, on every device you use. Developers get an SSH agent that asks before any key is used.</p>
+              <ul class="platforms" aria-label="Available on"><li>Mac</li><li>Web</li><li>iPhone &amp; iPad</li><li>Android</li></ul>
+              <div class="actions">
+                <a class="btn btn-primary" href="/pass/">Explore Pass</a>
+                <a class="link-arrow" href="/pass/#download">Download</a>
+              </div>
+            </div>
+            <div class="product-shot"><img src="/landing/screenshots/vault-light.webp" width="2880" height="1800" loading="lazy" alt="The VaultSpec Pass web app: vaults on the left, a list of logins in the middle, and a GitHub login open on the right." /></div>
+          </article>
+
+          <article class="product product-auth">
+            <img class="product-seal" src="/landing/art/seal-authenticator.svg" alt="" width="240" height="240" loading="lazy" />
+            <div class="product-body">
+              <div class="product-name"><img src="/landing/authenticator.svg" alt="" width="52" height="52" /><h3>VaultSpec Authenticator<small>Two-factor codes</small></h3></div>
+              <p>Codes that work offline, with no account needed. Turn on backup and it's encrypted on your phone first.</p>
+              <ul class="platforms" aria-label="Available on"><li>iPhone, iPad &amp; Mac</li><li>Android</li></ul>
+              <div class="actions">
+                <a class="btn btn-primary" href="/authenticator/">Explore Authenticator</a>
+              </div>
+            </div>
+            <div class="product-shot"><img src="/landing/screenshots/iphone-codes.webp" width="660" height="1434" loading="lazy" alt="VaultSpec Authenticator on iPhone, showing two-factor codes for several accounts." /></div>
+          </article>
+
+          <article class="product-biz" id="business" aria-labelledby="business-title">
+            <img src="/landing/art/seal-business.svg" alt="" width="92" height="92" loading="lazy" />
+            <div>
+              <h3 id="business-title">VaultSpec for Business is on its way</h3>
+              <p>We're working on Pass for teams, with the same encryption as the apps you can use today. If your team wants it, tell us what you'd use it for. Your answers decide what we build first.</p>
+            </div>
+            <a class="btn btn-ghost" href="mailto:support@vaultspec.in?subject=VaultSpec%20for%20Business">Tell us what you need</a>
+          </article>
         </div>
       </div>
     </section>
 
-    <section class="section products-section" id="products" aria-label="Products">
-      <div class="wrap products">
-        <article class="product">
-          <div class="product-copy">
-            <div class="product-name"><img src="/logo.svg" alt="" width="48" height="48" /><h2>VaultSpec Pass</h2></div>
-            <p>A password manager for passwords, passkeys, two-factor codes and SSH keys. One end-to-end encrypted vault on iPhone, Android, Mac and the web.</p>
-            <ul class="chips" aria-label="Available on">
-              <li>iPhone &amp; iPad</li><li>Android</li><li>Mac</li><li>Web</li>
-            </ul>
-            <div class="product-actions">
-              <a class="btn btn-primary" href="/pass/">Explore Pass <svg aria-hidden="true"><use href="#i-arrow" /></svg></a>
-              <a class="btn btn-ghost" href="/download/mac">Download for Mac</a>
-              <a class="btn-link" href="https://pass.vaultspec.me/">Open the web app</a>
-            </div>
-          </div>
-          <div class="product-media">
-            <img src="/landing/screenshots/vault-light.webp" width="2880" height="1800" fetchpriority="high"
-                 alt="The VaultSpec Pass web app: vaults and categories on the left, a list of logins in the middle, and a GitHub login open on the right." />
-          </div>
-        </article>
+    <section class="section navy" id="security" aria-labelledby="security-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="security-title">We'd rather you didn't have to trust us.</h2>
+          <p>Most companies ask for your trust and promise to keep your data safe. We'd rather build things so that your data is safe even if you don't trust us. These are the rules every VaultSpec app follows.</p>
+        </div>
 
-        <article class="product product-auth">
-          <div class="product-copy">
-            <div class="product-name"><img src="/landing/authenticator.svg" alt="" width="48" height="48" /><h2>VaultSpec Authenticator</h2></div>
-            <p>Two-factor codes that work offline with no account. Optional cloud backup is encrypted on your device first.</p>
-            <ul class="chips" aria-label="Available on">
-              <li>iPhone, iPad &amp; Mac</li><li>Android</li>
-            </ul>
-            <div class="product-actions">
-              <a class="btn btn-primary" href="https://vaultspec.in/">Explore Authenticator <svg aria-hidden="true"><use href="#i-arrow" /></svg></a>
-              <a class="btn btn-ghost" href="https://apps.apple.com/us/app/vaultspec-authenticator/id6824519103">App Store</a>
-              <a class="btn btn-ghost" href="https://play.google.com/store/apps/details?id=com.vaultspec.authenticator">Google Play</a>
-            </div>
+        <div class="sealed" role="img" aria-label="A login as it looks on your device, readable, next to the same login as it's stored on our servers, an unreadable string.">
+          <div class="sealed-side">
+            <h3>On your device <span>You can read it</span></h3>
+<pre aria-hidden="true">{
+  <span class="k">"title"</span>: <span class="s">"GitHub"</span>,
+  <span class="k">"username"</span>: <span class="s">"demo-user"</span>,
+  <span class="k">"password"</span>: <span class="s">"gh-Demo#2026-Vault"</span>,
+  <span class="k">"totp"</span>: <span class="s">"otpauth://totp/…"</span>
+}</pre>
           </div>
-          <div class="product-media product-media-phone">
-            <img src="/landing/screenshots/authenticator-light.webp" width="720" height="1616" loading="lazy"
-                 alt="VaultSpec Authenticator on iPhone, showing live two-factor codes." />
+          <div class="sealed-seam" aria-hidden="true"></div>
+          <div class="sealed-side">
+            <h3>On our servers <span>Nobody can read it</span></h3>
+<pre class="noise" aria-hidden="true">AZx8Qm1v3kTzP0n7hWc2LrE9yUq5aB4dGs6fJ8iK0oN3tV1xY7cR2wM5eH9pL4zQ8vT1nK6gS3jD0bF7aU2mX5yC8hW4tE9rN1oP6sV3kJ0gQ7d</pre>
           </div>
-        </article>
+          <p class="sealed-note">The example login is made up. The difference is real: your data is sealed with a key that only your devices hold.</p>
+        </div>
+
+        <div class="ruled">
+          <div class="ruled-row">
+            <h3>Encrypted before it leaves your device</h3>
+            <p>Your data is locked on your phone or computer, with keys made from your password. What reaches us is ciphertext we have no way to open. If our servers were breached tomorrow, that's all anyone would get.</p>
+          </div>
+          <div class="ruled-row">
+            <h3>Open source, all of it</h3>
+            <p>The apps and the protocol they speak are <a href="https://github.com/VaultSpec">on GitHub</a> under GPL-3.0. You don't have to take our word for how they work; you, or someone you trust, can read the code.</p>
+          </div>
+          <div class="ruled-row">
+            <h3>We collect as little as we can</h3>
+            <p>No ads, no analytics in the apps, and nothing sold to anyone. We keep what's needed to run your account and say exactly what that is in our <a href="/privacy/">privacy policy</a>. Sign-in alert emails don't even include your IP address.</p>
+          </div>
+          <div class="ruled-row">
+            <h3>Built for the next twenty years</h3>
+            <p>Passkeys sit next to your passwords, and Pass already shares vault keys with post-quantum cryptography, so data recorded today stays private when quantum computers arrive.</p>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section class="section" id="principles">
+    <section class="section" aria-labelledby="limits-title">
       <div class="wrap">
-        <div class="section-head center">
-          <h2>Built so we can't read your data.</h2>
-          <p class="lead">The same rules hold for every VaultSpec app.</p>
+        <div class="section-head">
+          <h2 id="limits-title">A few things we can't do, on purpose.</h2>
+          <p>Strong encryption comes with limits. We think you should know them before you sign up, not after.</p>
         </div>
-        <div class="platforms">
-          <article class="platform">
-            <div class="card-title"><svg aria-hidden="true"><use href="#i-lock" /></svg><h3>Encrypted on your device</h3></div>
-            <p>Data is sealed before it leaves your device. Our servers store ciphertext they can't open.</p>
-          </article>
-          <article class="platform">
-            <div class="card-title"><svg aria-hidden="true"><use href="#i-code" /></svg><h3>Open source</h3></div>
-            <p>The apps and the protocol are on <a class="inline" href="https://github.com/VaultSpec">GitHub</a>, so anyone can check how they work.</p>
-          </article>
-          <article class="platform">
-            <div class="card-title"><svg aria-hidden="true"><use href="#i-eye-off" /></svg><h3>No ads, no tracking</h3></div>
-            <p>No analytics in the apps and nothing sold. See exactly what we collect in the <a class="inline" href="/privacy/">privacy policy</a>.</p>
-          </article>
+        <div class="ruled">
+          <div class="ruled-row">
+            <h3>We can't see your passwords</h3>
+            <p>Not when you ask us to, not when someone else asks us to. We never receive your password or the keys that open your vault.</p>
+          </div>
+          <div class="ruled-row">
+            <h3>We can't reset your vault</h3>
+            <p>If you forget the password that opens your vault, we can't open it for you. That's why Pass gives you a recovery key when you start. Keep it somewhere safe and offline.</p>
+          </div>
+          <div class="ruled-row">
+            <h3>We can't hand over what we don't have</h3>
+            <p>If we're ever asked for your data, all we could give is the ciphertext and the little account information we keep.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-label="Open source and price" style="padding-top:0">
+      <div class="wrap">
+        <div class="pair">
+          <div>
+            <h2>Read the code before you trust it.</h2>
+            <p>Every app, the browser extension and the protocol spec are public. Found a problem? Open an issue on GitHub or email us.</p>
+            <div class="actions"><a class="btn btn-ghost" href="https://github.com/VaultSpec"><svg aria-hidden="true"><use href="#i-github" /></svg>VaultSpec on GitHub</a></div>
+          </div>
+          <div>
+            <h2>Free, with no ads.</h2>
+            <p>Pass and Authenticator are free right now. Paid plans may come later, for things like teams.</p>
+            <div class="actions"><a class="btn btn-primary" href="/pass/#download">Get VaultSpec Pass</a></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="closing navy" aria-labelledby="closing-title">
+      <img class="closing-art" src="/landing/art/rosette.svg" alt="" width="920" height="920" loading="lazy" aria-hidden="true" />
+      <div class="wrap">
+        <h2 id="closing-title">Keep your secrets yours.</h2>
+        <p>Start with Pass on the web or your Mac. It takes a couple of minutes, and you can bring your passwords with you.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://pass.vaultspec.me/">Create your account</a>
+          <a class="btn btn-ghost" href="/download/mac"><svg aria-hidden="true"><use href="#i-download" /></svg>Download for Mac</a>
         </div>
       </div>
     </section>
   </main>
 
-  <footer>
-    <div class="wrap"><div class="foot">
-      <a class="brand" href="/"><img src="/logo.svg" alt="" width="24" height="24" style="width:24px;height:24px" />VaultSpec</a>
-      <nav aria-label="Footer">
-        <a href="/pass/">Pass</a>
-        <a href="https://vaultspec.in/">Authenticator</a>
-        <a href="/docs/">Docs</a>
-        <a href="/privacy/">Privacy</a>
-        <a href="https://github.com/VaultSpec">GitHub</a>
-      </nav>
-      <span>© 2026 VaultSpec</span>
-    </div></div>
+  <!-- chrome:footer -->
+  <footer class="site-footer">
+    <div class="band" aria-hidden="true"></div>
+    <div class="wrap">
+      <div class="foot-grid">
+        <div>
+          <a class="brand" href="/"><img src="/logo.svg" alt="" width="30" height="30" />VaultSpec</a>
+          <p>Open-source security apps. Encrypted on your device, with no ads and no tracking.</p>
+        </div>
+        <nav aria-label="Products">
+          <b>Products</b>
+          <a href="/pass/">VaultSpec Pass</a>
+          <a href="/authenticator/">VaultSpec Authenticator</a>
+          <a href="/#business">VaultSpec for Business</a>
+        </nav>
+        <nav aria-label="Resources">
+          <b>Resources</b>
+          <a href="/pass/#download">Download Pass</a>
+          <a href="/authenticator/#download">Download Authenticator</a>
+          <a href="/docs/">Pass for developers</a>
+          <a href="https://github.com/VaultSpec/pass-ios/releases">Release notes</a>
+        </nav>
+        <nav aria-label="Company">
+          <b>Company</b>
+          <a href="/#security">Security</a>
+          <a href="/privacy/">Privacy policy</a>
+          <a href="https://github.com/VaultSpec">GitHub</a>
+          <a href="mailto:support@vaultspec.in">support@vaultspec.in</a>
+        </nav>
+      </div>
+      <div class="micro on-navy" aria-hidden="true"></div>
+      <div class="foot-base"><span>© 2026 VaultSpec</span><span>Apps licensed under GPL-3.0</span></div>
+    </div>
   </footer>
+  <!-- /chrome:footer -->
 </body>
 </html>

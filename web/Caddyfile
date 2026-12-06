@@ -58,7 +58,7 @@
 	@www host www.vaultspec.me
 	redir @www https://vaultspec.me{uri} 308
 
-	# vaultspec.me: the company page, the Pass page and the privacy policy
+	# vaultspec.me: the company page, the product pages, the docs and the privacy policy
 	handle {
 		# The web app moved to its own domain
 		@oldApp path /app /app/*
@@ -66,6 +66,7 @@
 		# Always the newest notarized Mac build, attached to the latest pass-ios release
 		redir /download/mac https://github.com/VaultSpec/pass-ios/releases/latest/download/VaultSpec-Pass-mac.dmg 302
 		redir /pass /pass/ 308
+		redir /authenticator /authenticator/ 308
 		redir /privacy /privacy/ 308
 		redir /docs /docs/ 308
 		redir /docs/ssh /docs/ssh/ 308

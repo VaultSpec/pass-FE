@@ -21,12 +21,12 @@ export default defineConfig({
       '/cloud': { target: CLOUD, changeOrigin: true, rewrite: (p) => p.replace(/^\/cloud/, '/v1') },
     },
   },
-  // vaultspec.me serves the company page (/), the Pass page (/pass/), the privacy policy (/privacy/) and the docs (/docs/).
+  // vaultspec.me serves the company page (/), the Pass and Authenticator pages (/pass/, /authenticator/), the privacy policy (/privacy/) and the docs (/docs/).
   // The web app is app/index.html, which Caddy serves at the root of pass.vaultspec.me.
   build: {
     rollupOptions: {
       input: {
-        home: 'index.html', pass: 'pass/index.html', privacy: 'privacy/index.html', app: 'app/index.html',
+        home: 'index.html', pass: 'pass/index.html', authenticator: 'authenticator/index.html', privacy: 'privacy/index.html', app: 'app/index.html',
         docs: 'docs/index.html', docsSSH: 'docs/ssh/index.html', docsVSP: 'docs/vsp/index.html', docsMCP: 'docs/mcp/index.html',
       },
     },
