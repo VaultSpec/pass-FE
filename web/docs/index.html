@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" content="#F4F4F5" />
+  <title>Pass for developers: VaultSpec Pass docs</title>
+  <meta name="description" content="SSH keys, git signing, secrets on the command line and for coding agents, with VaultSpec Pass for Mac." />
+  <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+  <link rel="canonical" href="https://vaultspec.me/docs/" />
+  <link rel="preload" as="font" type="font/woff2" href="/landing/fonts/schibsted-grotesk-latin.woff2" crossorigin />
+  <link rel="stylesheet" href="/landing/landing.css" />
+  <script src="/landing/menu.js" defer></script>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    </defs>
+  </svg>
+
+  <a class="skip" href="#top">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="VaultSpec home"><img src="/logo.svg" alt="" width="30" height="30" />VaultSpec</a>
+      <nav class="nav-links" aria-label="Site">
+        <a href="/pass/">Pass</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://vaultspec.in/">Authenticator</a>
+        <a href="https://github.com/VaultSpec">GitHub</a>
+      </nav>
+      <div class="nav-cta">
+        <a class="btn btn-ghost" href="/download/mac">Download for Mac</a>
+        <details class="menu">
+          <summary aria-label="Site"><svg aria-hidden="true"><use href="#i-menu" /></svg></summary>
+          <nav class="menu-panel" aria-label="Site">
+            <a href="/pass/">Pass</a>
+            <a href="/docs/">Docs</a>
+            <a href="https://vaultspec.in/">Authenticator</a>
+            <a href="https://github.com/VaultSpec">GitHub</a>
+            <a href="/download/mac">Download for Mac</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="docs">
+    <div class="wrap">
+      <div class="docs-grid">
+        <nav class="docs-side" aria-label="Docs">
+          <p>Pass for developers</p>
+          <a href="/docs/" aria-current="page">Overview</a>
+          <a href="/docs/ssh/">SSH and git signing</a>
+          <a href="/docs/vsp/">The vsp command</a>
+          <a href="/docs/mcp/">Coding agents (MCP)</a>
+        </nav>
+        <article class="docs-body">
+          <h1>Pass for developers</h1>
+          <p class="docs-lede">Pass for Mac holds your SSH keys and your projects’ secrets, and hands them out one approval at a
+            time: to ssh and git, to your terminal, and to coding agents.</p>
+          <p>Private keys and secret values stay in your vault, encrypted on your Mac. Each use asks for Touch ID (or your Mac
+            password) in Pass’s own prompt, which names the app that’s asking. You choose how long an approval lasts.</p>
+          <div class="docs-cards">
+            <a class="docs-card" href="/docs/ssh/"><b>SSH and git signing</b><span>ssh, git push and GitHub use the keys in Pass.
+              Sign commits and tags with the same keys.</span></a>
+            <a class="docs-card" href="/docs/vsp/"><b>The vsp command</b><span>Read secrets, run commands with secrets in their
+              environment, fill templates, and keep each project’s .env in your vault.</span></a>
+            <a class="docs-card" href="/docs/mcp/"><b>Coding agents (MCP)</b><span>Let Claude Code, Cursor, Codex and others ask for
+              the secrets you share with them, and nothing else.</span></a>
+          </div>
+          <h2>What you need</h2>
+          <ul>
+            <li><a href="/download/mac">VaultSpec Pass for Mac</a>, signed in and unlocked. The developer features live in
+              <b>Pass ▸ Settings ▸ Developer</b>.</li>
+            <li>macOS’s own ssh and git. Nothing else to install: Pass includes the agent, the <code>vsp</code> command and
+              the MCP server.</li>
+          </ul>
+          <p>SSH keys are items like any other, so they sync to your other devices. On iPhone, Android and the web you can
+            create, import and view them; the agent and <code>vsp</code> run on the Mac.</p>
+          <p class="docs-next">Next: <a href="/docs/ssh/">SSH and git signing</a></p>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap"><div class="foot">
+      <a class="brand" href="/"><img src="/logo.svg" alt="" width="24" height="24" style="width:24px;height:24px" />VaultSpec</a>
+      <nav aria-label="Footer">
+        <a href="/pass/">Pass</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://vaultspec.in/">Authenticator</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="https://github.com/VaultSpec">GitHub</a>
+      </nav>
+      <span>© 2026 VaultSpec</span>
+    </div></div>
+  </footer>
+</body>
+</html>

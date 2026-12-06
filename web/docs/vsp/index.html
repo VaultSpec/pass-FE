@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" content="#F4F4F5" />
+  <title>The vsp command: VaultSpec Pass docs</title>
+  <meta name="description" content="Install vsp, read secrets by reference, run commands and fill templates with secrets, and keep project environments in Pass." />
+  <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+  <link rel="canonical" href="https://vaultspec.me/docs/vsp/" />
+  <link rel="preload" as="font" type="font/woff2" href="/landing/fonts/schibsted-grotesk-latin.woff2" crossorigin />
+  <link rel="stylesheet" href="/landing/landing.css" />
+  <script src="/landing/menu.js" defer></script>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    </defs>
+  </svg>
+
+  <a class="skip" href="#top">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="VaultSpec home"><img src="/logo.svg" alt="" width="30" height="30" />VaultSpec</a>
+      <nav class="nav-links" aria-label="Site">
+        <a href="/pass/">Pass</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://vaultspec.in/">Authenticator</a>
+        <a href="https://github.com/VaultSpec">GitHub</a>
+      </nav>
+      <div class="nav-cta">
+        <a class="btn btn-ghost" href="/download/mac">Download for Mac</a>
+        <details class="menu">
+          <summary aria-label="Site"><svg aria-hidden="true"><use href="#i-menu" /></svg></summary>
+          <nav class="menu-panel" aria-label="Site">
+            <a href="/pass/">Pass</a>
+            <a href="/docs/">Docs</a>
+            <a href="https://vaultspec.in/">Authenticator</a>
+            <a href="https://github.com/VaultSpec">GitHub</a>
+            <a href="/download/mac">Download for Mac</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="docs">
+    <div class="wrap">
+      <div class="docs-grid">
+        <nav class="docs-side" aria-label="Docs">
+          <p>Pass for developers</p>
+          <a href="/docs/">Overview</a>
+          <a href="/docs/ssh/">SSH and git signing</a>
+          <a href="/docs/vsp/" aria-current="page">The vsp command</a>
+          <a href="/docs/mcp/">Coding agents (MCP)</a>
+        </nav>
+        <article class="docs-body">
+          <h1>The vsp command</h1>
+          <p class="docs-lede"><code>vsp</code> is Pass on the command line. Every command that reads or changes your vault goes
+            through the Pass app on your Mac.</p>
+
+          <h2 id="install">Install</h2>
+          <p>In <b>Pass ▸ Settings ▸ Developer</b>, turn on <b>Allow the vsp command line</b> and choose <b>Install vsp</b>.
+            Pass links the <code>vsp</code> inside the app into the first folder on your PATH it can write to without an
+            administrator password: <span class="path">/opt/homebrew/bin</span>, <span class="path">/usr/local/bin</span> or
+            <span class="path">~/.local/bin</span>. Updates to Pass update <code>vsp</code> with it.</p>
+          <pre><code>vsp status
+vsp completion zsh > ~/.zsh/completions/_vsp   <span class="d"># or bash, fish</span></code></pre>
+          <p>The first command in a terminal asks for Touch ID. The approval lasts for that terminal session, 10 minutes at a
+            time; <code>vsp signin</code> asks now and <code>vsp signout</code> ends it. Deleting an item always asks.</p>
+
+          <h2 id="refs">Secret references</h2>
+          <p>A reference names one field of one item:</p>
+          <pre><code>vs://&lt;vault&gt;/&lt;item&gt;/&lt;field&gt;
+vs://Work/Stripe/credential</code></pre>
+          <p>Names ignore case, and IDs work too. For an Environment item the field is the variable’s name. References are safe
+            to commit; the values never are.</p>
+          <pre><code>vsp read vs://Work/Stripe/credential
+vsp item list --vault Work
+vsp item get Work/Stripe --field credential --reveal
+vsp totp Work/AWS
+vsp generate --kind hex --length 32</code></pre>
+
+          <h2 id="run">vsp run</h2>
+          <p>Runs a command with references in its environment replaced by their values. Values that come from env files and
+            from your current environment are both checked.</p>
+          <pre><code><span class="d"># .env.vsp, safe to commit</span>
+STRIPE_KEY=vs://Work/Stripe/credential
+DATABASE_URL=vs://Work/Shop/DATABASE_URL
+
+vsp run --env-file .env.vsp -- npm run dev</code></pre>
+          <p>The command’s output is masked: any secret value it prints shows as <code>&lt;concealed by VaultSpec&gt;</code>, as do its base64 and URL-encoded forms. Masking
+            reads the output through a pipe, so programs that need a terminal (a REPL, a progress bar) may behave differently;
+            pass <code>--no-masking</code> to keep the terminal. The <code>--</code> before the command is required.</p>
+
+          <h2 id="inject">vsp inject</h2>
+          <p>Fills <code>{{ vs://… }}</code> placeholders in a template, from standard input to standard output by default.</p>
+          <pre><code><span class="d"># config.yml.tpl</span>
+database:
+  password: {{ vs://Work/Shop/DB_PASSWORD }}
+
+vsp inject -i config.yml.tpl -o config.yml</code></pre>
+
+          <h2 id="env">Project environments</h2>
+          <p>An Environment item holds one project’s <code>KEY=value</code> pairs, per stage. Bring in an existing
+            <span class="path">.env</span>, link the project to the item, and the commands below need no item name.</p>
+          <pre><code>vsp env import .env --title "Shop" --vault Work --stage development --refs-out .env.vsp
+vsp env link Work/Shop          <span class="d"># writes .vsp.toml, safe to commit</span>
+vsp env get                     <span class="d"># every key, from the linked item</span>
+vsp env set . STRIPE_KEY=-      <span class="d"># reads the value from stdin</span>
+vsp env generate SESSION_SECRET --kind jwt-secret
+vsp env write --path .env --add-gitignore</code></pre>
+          <p><span class="path">.vsp.toml</span> records the item by name for people and by ID for Pass, so renaming the item or
+            vault doesn’t break the link. Kinds for <code>generate</code>: <code>password</code>, <code>alphanumeric</code>,
+            <code>hex</code>, <code>base64</code>, <code>base64url</code>, <code>uuid</code> and <code>jwt-secret</code>
+            (<code>vsp generate --list-kinds</code> describes each).</p>
+
+          <h2 id="scan">vsp scan</h2>
+          <p>Looks through a folder for secrets written in plain text and exits 1 if it finds any, so it fits in a pre-commit
+            hook or CI. Nothing leaves your Mac.</p>
+          <pre><code>vsp scan .</code></pre>
+
+          <h2 id="scripts">In scripts</h2>
+          <p>Every command except <code>run</code>, <code>inject</code>, <code>completion</code> and <code>help</code> takes
+            <code>--json</code>. Exit codes:</p>
+          <div class="docs-scroll">
+            <table class="docs-table">
+              <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+              <tbody>
+                <tr><td><code>0</code></td><td>Done</td></tr>
+                <tr><td><code>1</code></td><td>Failed (or <code>scan</code> found secrets)</td></tr>
+                <tr><td><code>2</code></td><td>Wrong usage</td></tr>
+                <tr><td><code>3</code></td><td>Pass isn’t running, or the command line is turned off</td></tr>
+                <tr><td><code>4</code></td><td>Declined, Pass is locked, or you’re signed out</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><code>vsp help</code> lists every command.</p>
+          <p class="docs-next">Next: <a href="/docs/mcp/">Coding agents (MCP)</a></p>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap"><div class="foot">
+      <a class="brand" href="/"><img src="/logo.svg" alt="" width="24" height="24" style="width:24px;height:24px" />VaultSpec</a>
+      <nav aria-label="Footer">
+        <a href="/pass/">Pass</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://vaultspec.in/">Authenticator</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="https://github.com/VaultSpec">GitHub</a>
+      </nav>
+      <span>© 2026 VaultSpec</span>
+    </div></div>
+  </footer>
+</body>
+</html>

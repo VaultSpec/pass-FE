@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" content="#F4F4F5" />
+  <title>Coding agents (MCP): VaultSpec Pass docs</title>
+  <meta name="description" content="Connect Claude Code, Cursor, VS Code, Codex and Windsurf to VaultSpec Pass, and share only the secrets you choose." />
+  <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+  <link rel="canonical" href="https://vaultspec.me/docs/mcp/" />
+  <link rel="preload" as="font" type="font/woff2" href="/landing/fonts/schibsted-grotesk-latin.woff2" crossorigin />
+  <link rel="stylesheet" href="/landing/landing.css" />
+  <script src="/landing/menu.js" defer></script>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    </defs>
+  </svg>
+
+  <a class="skip" href="#top">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="VaultSpec home"><img src="/logo.svg" alt="" width="30" height="30" />VaultSpec</a>
+      <nav class="nav-links" aria-label="Site">
+        <a href="/pass/">Pass</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://vaultspec.in/">Authenticator</a>
+        <a href="https://github.com/VaultSpec">GitHub</a>
+      </nav>
+      <div class="nav-cta">
+        <a class="btn btn-ghost" href="/download/mac">Download for Mac</a>
+        <details class="menu">
+          <summary aria-label="Site"><svg aria-hidden="true"><use href="#i-menu" /></svg></summary>
+          <nav class="menu-panel" aria-label="Site">
+            <a href="/pass/">Pass</a>
+            <a href="/docs/">Docs</a>
+            <a href="https://vaultspec.in/">Authenticator</a>
+            <a href="https://github.com/VaultSpec">GitHub</a>
+            <a href="/download/mac">Download for Mac</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="docs">
+    <div class="wrap">
+      <div class="docs-grid">
+        <nav class="docs-side" aria-label="Docs">
+          <p>Pass for developers</p>
+          <a href="/docs/">Overview</a>
+          <a href="/docs/ssh/">SSH and git signing</a>
+          <a href="/docs/vsp/">The vsp command</a>
+          <a href="/docs/mcp/" aria-current="page">Coding agents (MCP)</a>
+        </nav>
+        <article class="docs-body">
+          <h1>Coding agents (MCP)</h1>
+          <p class="docs-lede">Coding agents can ask Pass for the secrets you share with them through <code>vsp mcp</code>, an MCP
+            server. They see only what you share, and you approve the reads.</p>
+
+          <div class="docs-note">
+            <p><b>A value an agent reads goes to that agent’s model provider.</b> Share development and test secrets, not
+              production ones, and prefer <code>vsp run</code> when the agent only needs to start a program with them.</p>
+          </div>
+
+          <h2 id="connect">Connect an agent</h2>
+          <p>In <b>Pass ▸ Settings ▸ Developer ▸ Connect an Agent</b>, choose <b>Connect…</b> next to the client. Pass adds one
+            entry to the client’s MCP config and changes nothing else in the file. Restart the client to pick it up.</p>
+          <div class="docs-scroll">
+            <table class="docs-table">
+              <thead><tr><th>Client</th><th>Config file</th></tr></thead>
+              <tbody>
+                <tr><td>Claude Code</td><td><span class="path">~/.claude.json</span></td></tr>
+                <tr><td>Claude Desktop</td><td><span class="path">~/Library/Application Support/Claude/claude_desktop_config.json</span></td></tr>
+                <tr><td>Cursor</td><td><span class="path">~/.cursor/mcp.json</span></td></tr>
+                <tr><td>VS Code</td><td><span class="path">~/Library/Application Support/Code/User/mcp.json</span></td></tr>
+                <tr><td>Codex</td><td><span class="path">~/.codex/config.toml</span></td></tr>
+                <tr><td>Windsurf</td><td><span class="path">~/.codeium/windsurf/mcp_config.json</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>By hand</h3>
+          <p>Any client that starts MCP servers over stdio works. Install <a href="/docs/vsp/#install">vsp</a>, then add an entry
+            that runs <code>vsp mcp</code>. Use the full path <code>which vsp</code> prints. For Claude Desktop, Cursor and
+            Windsurf:</p>
+          <pre><code>{
+  "mcpServers": {
+    "vaultspec": { "command": "/opt/homebrew/bin/vsp", "args": ["mcp"] }
+  }
+}</code></pre>
+          <p>VS Code uses <code>"servers"</code> instead of <code>"mcpServers"</code>, and both VS Code and Claude Code take
+            <code>"type": "stdio"</code> in the entry. For Claude Code you can also run:</p>
+          <pre><code>claude mcp add --scope user vaultspec -- "$(which vsp)" mcp</code></pre>
+          <p>Codex reads TOML:</p>
+          <pre><code>[mcp_servers.vaultspec]
+command = "/opt/homebrew/bin/vsp"
+args = ["mcp"]</code></pre>
+
+          <h2 id="share">Share secrets with agents</h2>
+          <p>Agents see nothing until you share it. In <b>Settings ▸ Developer ▸ Agent Access</b>, choose
+            <b>Share with Agents…</b> and pick:</p>
+          <ul>
+            <li><b>What:</b> a whole vault, or one item.</li>
+            <li><b>Access:</b> Read, or Read and change (to store keys the agent generates or gets from a provider).</li>
+            <li><b>Ask for approval:</b> every time, once per agent session, every hour, every 8 hours, or never while Pass is unlocked.
+              The last one is only offered for a vault marked for development.</li>
+            <li><b>Which agents:</b> any agent, or the ones you choose from those that have connected.</li>
+          </ul>
+          <p>Pass tells agents apart by the program that started the server, including agents running inside an editor. If
+            yours shows up as its terminal or editor, add its name under <b>Also coding agents</b>.</p>
+          <p>Telling agents apart is a convenience, not a security boundary: a program can call itself anything. What protects
+            your secrets is what you share and the approvals you give, so keep anything that matters on <b>Every time</b>.</p>
+
+          <h2 id="tools">What an agent can do</h2>
+          <div class="docs-scroll">
+            <table class="docs-table">
+              <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
+              <tbody>
+                <tr><td><code>list_secrets</code></td><td>Lists the shared items: references, titles, types and field names. Never values.</td></tr>
+                <tr><td><code>get_env</code></td><td>Reads an Environment item’s <code>KEY=value</code> pairs, all or some.</td></tr>
+                <tr><td><code>get_secret</code></td><td>Reads one field: <code>vs://Vault/Item/field</code>.</td></tr>
+                <tr><td><code>generate_secret</code></td><td>Makes a new random value, stores it under a key, and returns it.</td></tr>
+                <tr><td><code>set_env</code></td><td>Adds or updates values, such as a key the agent just created with a provider.</td></tr>
+                <tr><td><code>create_env</code></td><td>Makes a new Environment item for a project, optionally generating keys.</td></tr>
+                <tr><td><code>write_env_file</code></td><td>Writes an Environment item’s values to a <span class="path">.env</span> or <span class="path">.envrc</span> file in the project, without the agent seeing them. Refuses a path git doesn’t ignore.</td></tr>
+                <tr><td><code>run_with_secrets</code></td><td>Runs a command in the project with values in its environment, hidden from its output. Asks every time, showing the command.</td></tr>
+                <tr><td><code>get_totp</code></td><td>The current one-time code of an item. Asks every time.</td></tr>
+                <tr><td><code>ssh_public_key</code></td><td>The public key of a shared SSH key item.</td></tr>
+                <tr><td><code>delete_env_key</code></td><td>Removes a key from an Environment item. Asks every time.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Changes need a share with Read and change. Other reads may ask you to approve, depending on the share. Each request carries the agent’s reason, which Pass shows in
+            the prompt. If the project has a <span class="path">.vsp.toml</span>, tools that take an item use the linked one by
+            default.</p>
+
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap"><div class="foot">
+      <a class="brand" href="/"><img src="/logo.svg" alt="" width="24" height="24" style="width:24px;height:24px" />VaultSpec</a>
+      <nav aria-label="Footer">
+        <a href="/pass/">Pass</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://vaultspec.in/">Authenticator</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="https://github.com/VaultSpec">GitHub</a>
+      </nav>
+      <span>© 2026 VaultSpec</span>
+    </div></div>
+  </footer>
+</body>
+</html>

@@ -67,6 +67,10 @@
 		redir /download/mac https://github.com/VaultSpec/pass-ios/releases/latest/download/VaultSpec-Pass-mac.dmg 302
 		redir /pass /pass/ 308
 		redir /privacy /privacy/ 308
+		redir /docs /docs/ 308
+		redir /docs/ssh /docs/ssh/ 308
+		redir /docs/vsp /docs/vsp/ 308
+		redir /docs/mcp /docs/mcp/ 308
 		file_server
 	}
 

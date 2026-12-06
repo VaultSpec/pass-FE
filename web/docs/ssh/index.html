@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" content="#F4F4F5" />
+  <title>SSH and git signing: VaultSpec Pass docs</title>
+  <meta name="description" content="Use the SSH keys in VaultSpec Pass with ssh, git and GitHub, and sign commits, with Touch ID for each use." />
+  <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+  <link rel="canonical" href="https://vaultspec.me/docs/ssh/" />
+  <link rel="preload" as="font" type="font/woff2" href="/landing/fonts/schibsted-grotesk-latin.woff2" crossorigin />
+  <link rel="stylesheet" href="/landing/landing.css" />
+  <script src="/landing/menu.js" defer></script>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    </defs>
+  </svg>
+
+  <a class="skip" href="#top">Skip to content</a>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="VaultSpec home"><img src="/logo.svg" alt="" width="30" height="30" />VaultSpec</a>
+      <nav class="nav-links" aria-label="Site">
+        <a href="/pass/">Pass</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://vaultspec.in/">Authenticator</a>
+        <a href="https://github.com/VaultSpec">GitHub</a>
+      </nav>
+      <div class="nav-cta">
+        <a class="btn btn-ghost" href="/download/mac">Download for Mac</a>
+        <details class="menu">
+          <summary aria-label="Site"><svg aria-hidden="true"><use href="#i-menu" /></svg></summary>
+          <nav class="menu-panel" aria-label="Site">
+            <a href="/pass/">Pass</a>
+            <a href="/docs/">Docs</a>
+            <a href="https://vaultspec.in/">Authenticator</a>
+            <a href="https://github.com/VaultSpec">GitHub</a>
+            <a href="/download/mac">Download for Mac</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="docs">
+    <div class="wrap">
+      <div class="docs-grid">
+        <nav class="docs-side" aria-label="Docs">
+          <p>Pass for developers</p>
+          <a href="/docs/">Overview</a>
+          <a href="/docs/ssh/" aria-current="page">SSH and git signing</a>
+          <a href="/docs/vsp/">The vsp command</a>
+          <a href="/docs/mcp/">Coding agents (MCP)</a>
+        </nav>
+        <article class="docs-body">
+          <h1>SSH and git signing</h1>
+          <p class="docs-lede">Pass runs an SSH agent. ssh, git and anything else that speaks the agent protocol can use the keys in
+            your vault, and the private keys never leave Pass.</p>
+
+          <h2 id="setup">Set it up</h2>
+          <p>Open <b>Pass ▸ Settings ▸ Developer</b> and choose <b>Set Up SSH and Git Signing…</b>. The assistant has four
+            steps, and each one can be undone from the same place.</p>
+          <ol>
+            <li><b>Your SSH keys.</b> Create a new Ed25519 key, the kind GitHub recommends, or add an existing one as an SSH Key
+              item (<b>File ▸ New Item…</b>, then Import). Pass also creates RSA and ECDSA P-256 keys.</li>
+            <li><b>Use Pass for ssh.</b> Turns on the agent, adds three lines to the top of <span class="path">~/.ssh/config</span>,
+              and opens Pass at login. Your old file is kept as <span class="path">~/.ssh/config.before-vaultspec</span>. If
+              another agent holds keys that aren’t in Pass yet, the assistant lists them first, so nothing stops working.</li>
+            <li><b>Connect GitHub.</b> Add the public key to GitHub twice: as an Authentication key, and as a Signing key so
+              your commits show as Verified. Then test the connection.</li>
+            <li><b>Sign git commits.</b> Sets git’s global config to sign through Pass, with one key you choose. A copy of
+              <span class="path">~/.gitconfig</span> is kept first.</li>
+          </ol>
+
+          <h2 id="manual">Doing it by hand</h2>
+          <p>The agent listens at <span class="path">~/.vaultspec/agent.sock</span> while Pass is open and
+            <b>Use the SSH agent</b> is on. The assistant puts this block at the top of
+            <span class="path">~/.ssh/config</span> (the first <code>IdentityAgent</code> ssh finds wins):</p>
+          <pre><code># VaultSpec Pass SSH agent
+Host *
+  IdentityAgent "~/.vaultspec/agent.sock"
+# End VaultSpec Pass</code></pre>
+          <p>To try it in one terminal without touching the file:</p>
+          <pre><code>export SSH_AUTH_SOCK=~/.vaultspec/agent.sock
+ssh-add -l          <span class="d"># lists the keys Pass offers</span>
+ssh -T git@github.com</code></pre>
+
+          <h3>One key for one host</h3>
+          <p>ssh offers keys in turn, and some servers give up after a few. To pin a key to a host, open the key in
+            <b>Settings ▸ Developer</b> and choose <b>Use for a Host…</b>. Pass saves the public key to
+            <span class="path">~/.ssh/vaultspec/</span> and copies lines like these for you to paste above
+            <code>Host *</code>:</p>
+          <pre><code>Host github.com
+  IdentityAgent "~/.vaultspec/agent.sock"
+  IdentityFile ~/.ssh/vaultspec/github.pub
+  IdentitiesOnly yes</code></pre>
+
+          <h2 id="approvals">Approvals</h2>
+          <p>The first time an app uses a key, Pass asks, naming the app and the host. In a terminal that’s the terminal app;
+            when a coding agent runs ssh or git, it’s the agent, and its approvals are its own. In
+            <b>Settings ▸ Developer</b> you choose how long an approval lasts:</p>
+          <ul>
+            <li>Every time a key is used</li>
+            <li>Once per app, then again after 5, 15 or 30 minutes, or 1 hour</li>
+            <li>Once per app, until it quits or Pass locks</li>
+          </ul>
+          <p>The prompt can shorten that for one request. Locking Pass ends every approval. Connections forwarded from another
+            computer (<code>ssh -A</code>) ask every time, because what’s asking is on that computer. Each key can be left out
+            of the agent with its <b>Use with the SSH agent</b> switch.</p>
+
+          <h2 id="signing">Signing commits</h2>
+          <p>Step 4 of the assistant, or from a terminal:</p>
+          <pre><code>vsp git signing setup --key "GitHub" --tags   <span class="d"># sign commits and tags</span>
+vsp git signing status
+vsp git signing off                          <span class="d"># puts back what you had</span></code></pre>
+          <p>It sets <code>gpg.format</code> to <code>ssh</code>, <code>user.signingkey</code> to the public key,
+            <code>commit.gpgsign</code> (and <code>tag.gpgsign</code> if asked) to <code>true</code>, and
+            <code>gpg.ssh.program</code> to a small program that asks Pass to sign. Every signature goes through the same
+            approval as ssh. For GitHub to show a commit as Verified, add the key there as a <b>Signing key</b> too.</p>
+
+          <h2 id="trouble">If something doesn’t work</h2>
+          <ul>
+            <li><b><code>ssh-add -l</code> says it can’t connect.</b> Pass isn’t open, or <b>Use the SSH agent</b> is off.
+              Turn on <b>Open at login</b> so the agent is there after a restart.</li>
+            <li><b>ssh still uses another agent.</b> An earlier <code>IdentityAgent</code> line, or
+              <code>SSH_AUTH_SOCK</code> set in your shell profile, wins. Move Pass’s block to the top of the file.</li>
+            <li><b>“Too many authentication failures.”</b> Pin the key to the host as above.</li>
+          </ul>
+          <p class="docs-next">Next: <a href="/docs/vsp/">The vsp command</a></p>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap"><div class="foot">
+      <a class="brand" href="/"><img src="/logo.svg" alt="" width="24" height="24" style="width:24px;height:24px" />VaultSpec</a>
+      <nav aria-label="Footer">
+        <a href="/pass/">Pass</a>
+        <a href="/docs/">Docs</a>
+        <a href="https://vaultspec.in/">Authenticator</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="https://github.com/VaultSpec">GitHub</a>
+      </nav>
+      <span>© 2026 VaultSpec</span>
+    </div></div>
+  </footer>
+</body>
+</html>
