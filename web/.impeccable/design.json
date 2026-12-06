@@ -1,0 +1,648 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T11:06:37+00:00",
+  "title": "Design System: VaultSpec",
+  "extensions": {
+    "colorMeta": {
+      "intaglio-navy": {
+        "role": "neutral",
+        "displayName": "Intaglio Navy",
+        "canonical": "oklch(21.6% 0.038 257.2)",
+        "tonalRamp": [
+          "#080b10",
+          "#1d222a",
+          "#353e4a",
+          "#535f6f",
+          "#728197",
+          "#99a6b8",
+          "#c1cbda",
+          "#e8effa"
+        ]
+      },
+      "navy-panel": {
+        "role": "neutral",
+        "displayName": "Navy Panel",
+        "canonical": "oklch(26.8% 0.054 257.6)",
+        "tonalRamp": [
+          "#070b12",
+          "#1a222d",
+          "#323e4f",
+          "#4e5f77",
+          "#6c82a1",
+          "#94a6c1",
+          "#bdcce1",
+          "#e5efff"
+        ]
+      },
+      "security-paper": {
+        "role": "neutral",
+        "displayName": "Security Paper",
+        "canonical": "oklch(96.0% 0.008 253.9)",
+        "tonalRamp": [
+          "#090b0e",
+          "#1f2225",
+          "#3a3d41",
+          "#5b5e62",
+          "#7d8185",
+          "#a1a5aa",
+          "#c7cbd0",
+          "#ebeff4"
+        ]
+      },
+      "sheet-white": {
+        "role": "neutral",
+        "displayName": "Sheet White",
+        "canonical": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#222222",
+          "#3d3d3d",
+          "#5d5d5d",
+          "#808080",
+          "#a4a4a4",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      },
+      "raised-paper": {
+        "role": "neutral",
+        "displayName": "Raised Paper",
+        "canonical": "oklch(93.5% 0.013 255.5)",
+        "tonalRamp": [
+          "#080b10",
+          "#1e2228",
+          "#393e44",
+          "#595e65",
+          "#7b8188",
+          "#9fa5ad",
+          "#c5cbd3",
+          "#e9eff7"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Ink Muted",
+        "canonical": "oklch(44.5% 0.042 256.4)",
+        "tonalRamp": [
+          "#080b10",
+          "#1c222a",
+          "#353e4b",
+          "#515f71",
+          "#708299",
+          "#97a6ba",
+          "#c0ccdc",
+          "#e7effb"
+        ]
+      },
+      "ink-faint": {
+        "role": "neutral",
+        "displayName": "Ink Faint",
+        "canonical": "oklch(51.9% 0.040 256.4)",
+        "tonalRamp": [
+          "#080b10",
+          "#1c222a",
+          "#353e4a",
+          "#525f70",
+          "#718298",
+          "#98a6b9",
+          "#c0ccdb",
+          "#e7effb"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "oklch(88.9% 0.017 256.3)",
+        "tonalRamp": [
+          "#070b12",
+          "#1c222a",
+          "#373e46",
+          "#575e68",
+          "#7a818b",
+          "#9ea5b0",
+          "#c3cbd6",
+          "#e7effa"
+        ]
+      },
+      "rule-strong": {
+        "role": "neutral",
+        "displayName": "Rule Strong",
+        "canonical": "oklch(81.3% 0.026 255.6)",
+        "tonalRamp": [
+          "#090b0e",
+          "#1e2227",
+          "#383e46",
+          "#565e6a",
+          "#768190",
+          "#9ca5b2",
+          "#c4cbd5",
+          "#e9eff6"
+        ]
+      },
+      "link-cobalt": {
+        "role": "secondary",
+        "displayName": "Link Cobalt",
+        "canonical": "oklch(50.1% 0.205 265.5)",
+        "tonalRamp": [
+          "#020823",
+          "#0c1d4c",
+          "#1c367e",
+          "#3054b9",
+          "#4474f8",
+          "#7ca2f9",
+          "#b3cafc",
+          "#e7efff"
+        ]
+      },
+      "on-navy": {
+        "role": "neutral",
+        "displayName": "On-Navy",
+        "canonical": "oklch(96.0% 0.008 253.9)",
+        "tonalRamp": [
+          "#090b0e",
+          "#1f2225",
+          "#3a3d41",
+          "#5b5e62",
+          "#7d8185",
+          "#a1a5aa",
+          "#c7cbd0",
+          "#ebeff4"
+        ]
+      },
+      "on-navy-muted": {
+        "role": "neutral",
+        "displayName": "On-Navy Muted",
+        "canonical": "oklch(77.7% 0.033 255.6)",
+        "tonalRamp": [
+          "#090b0f",
+          "#1d2229",
+          "#363e48",
+          "#545f6d",
+          "#738194",
+          "#9aa6b6",
+          "#c2cbd8",
+          "#e8eff8"
+        ]
+      },
+      "on-navy-faint": {
+        "role": "neutral",
+        "displayName": "On-Navy Faint",
+        "canonical": "oklch(67.1% 0.044 257.5)",
+        "tonalRamp": [
+          "#080b10",
+          "#1c222b",
+          "#343e4b",
+          "#515f72",
+          "#70819b",
+          "#97a6bb",
+          "#c0ccdd",
+          "#e7effc"
+        ]
+      },
+      "navy-link": {
+        "role": "secondary",
+        "displayName": "Navy Link",
+        "canonical": "oklch(78.9% 0.106 268.0)",
+        "tonalRamp": [
+          "#060a18",
+          "#182038",
+          "#2e3b5f",
+          "#495b8e",
+          "#657dc0",
+          "#8da3db",
+          "#b8caf6",
+          "#e8eefe"
+        ]
+      },
+      "ember": {
+        "role": "primary",
+        "displayName": "Ember",
+        "canonical": "oklch(58.4% 0.200 33.6)",
+        "tonalRamp": [
+          "#1d0100",
+          "#420a01",
+          "#701906",
+          "#a52c11",
+          "#de401d",
+          "#f87a5e",
+          "#fab8a8",
+          "#ffe9e4"
+        ]
+      },
+      "ember-deep": {
+        "role": "primary",
+        "displayName": "Ember Deep",
+        "canonical": "oklch(53.1% 0.184 33.3)",
+        "tonalRamp": [
+          "#1c0200",
+          "#400d04",
+          "#6c1e0e",
+          "#a0331d",
+          "#d8492c",
+          "#f37e65",
+          "#fcb7a8",
+          "#ffe9e4"
+        ]
+      },
+      "focus-cobalt": {
+        "role": "secondary",
+        "displayName": "Focus Cobalt",
+        "canonical": "oklch(58.5% 0.226 266.2)",
+        "tonalRamp": [
+          "#020725",
+          "#0b1b50",
+          "#1b3485",
+          "#2d51c2",
+          "#4774f7",
+          "#7ea1f8",
+          "#b4cafc",
+          "#e7effe"
+        ]
+      },
+      "iris-cobalt": {
+        "role": "secondary",
+        "displayName": "Iris Cobalt",
+        "canonical": "oklch(62.3% 0.202 266.6)",
+        "tonalRamp": [
+          "#030823",
+          "#0e1d4b",
+          "#1f367d",
+          "#3354b8",
+          "#4974f7",
+          "#7fa1f8",
+          "#b5cafc",
+          "#e7effe"
+        ],
+        "note": "The iris is one ink: linear-gradient(90deg, #4f7bff 0%, #8a6bff 40%, #ff3d86 75%, #ff6a45 100%), exposed as --iris. Line only."
+      },
+      "iris-violet": {
+        "role": "secondary",
+        "displayName": "Iris Violet",
+        "canonical": "oklch(63.4% 0.210 288.6)",
+        "tonalRamp": [
+          "#0b0522",
+          "#22164a",
+          "#3d2b7b",
+          "#5e45b5",
+          "#8060f3",
+          "#a292fe",
+          "#c8c3fa",
+          "#edecfe"
+        ]
+      },
+      "iris-magenta": {
+        "role": "secondary",
+        "displayName": "Iris Magenta",
+        "canonical": "oklch(67.1% 0.232 3.7)",
+        "tonalRamp": [
+          "#1f0008",
+          "#45001c",
+          "#730235",
+          "#aa0c52",
+          "#e51971",
+          "#f87199",
+          "#fab4c4",
+          "#ffe8ec"
+        ]
+      },
+      "iris-ember": {
+        "role": "secondary",
+        "displayName": "Iris Ember",
+        "canonical": "oklch(70.5% 0.190 35.1)",
+        "tonalRamp": [
+          "#1c0200",
+          "#410c02",
+          "#6d1d08",
+          "#a23113",
+          "#d94720",
+          "#f47d5f",
+          "#fdb7a5",
+          "#fee9e4"
+        ]
+      },
+      "mrz-ink": {
+        "role": "neutral",
+        "displayName": "MRZ Ink",
+        "canonical": "oklch(46.3% 0.041 256.4)",
+        "tonalRamp": [
+          "#080b10",
+          "#1c222a",
+          "#353e4b",
+          "#525f71",
+          "#718299",
+          "#97a6ba",
+          "#c0ccdb",
+          "#e7effb"
+        ]
+      },
+      "mrz-paper": {
+        "role": "neutral",
+        "displayName": "MRZ Paper",
+        "canonical": "oklch(98.1% 0.005 258.3)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#202224",
+          "#3c3d3f",
+          "#5c5e60",
+          "#7e8083",
+          "#a3a5a7",
+          "#c9cbcd",
+          "#edeff1"
+        ]
+      },
+      "device-bezel": {
+        "role": "neutral",
+        "displayName": "Device Bezel",
+        "canonical": "oklch(19.6% 0.022 263.9)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#1f2226",
+          "#393d44",
+          "#595e68",
+          "#7a808e",
+          "#9fa5b0",
+          "#c6cbd4",
+          "#ebeff5"
+        ]
+      },
+      "store-black": {
+        "role": "neutral",
+        "displayName": "Store Black",
+        "canonical": "oklch(17.7% 0.025 262.1)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#1f2227",
+          "#393d45",
+          "#575e69",
+          "#788190",
+          "#9ea5b2",
+          "#c5cbd5",
+          "#eaeff6"
+        ]
+      },
+      "navy-rule": {
+        "role": "neutral",
+        "displayName": "Navy Rule",
+        "canonical": "rgba(169, 190, 225, .16)"
+      },
+      "navy-rule-strong": {
+        "role": "neutral",
+        "displayName": "Navy Rule Strong",
+        "canonical": "rgba(169, 190, 225, .32)"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Cover headline only; carries the one iris phrase."
+      },
+      "closing": {
+        "displayName": "Closing",
+        "purpose": "Centred closing-panel headline on navy."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section heads on both stocks."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Feature-spread headings."
+      },
+      "title-ruled": {
+        "displayName": "Title Ruled",
+        "purpose": "Left column of ruled rows."
+      },
+      "lede": {
+        "displayName": "Lede",
+        "purpose": "Cover and section intros in muted ink."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running copy; reading pages use 1.65 line height at 72ch."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Menu and dropdown group labels; sentence case."
+      },
+      "mrz": {
+        "displayName": "Mrz",
+        "purpose": "Machine-readable zone under screenshot documents only."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Sealed panel, specs and docs code; mono means mechanism."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 2px rgba(14, 26, 43, .06), 0 18px 40px -18px rgba(14, 26, 43, .28)",
+        "purpose": "Product cards and spread screenshots (--shadow)."
+      },
+      {
+        "name": "document",
+        "value": "0 2px 6px rgba(14, 26, 43, .08), 0 50px 100px -40px rgba(5, 10, 20, .6)",
+        "purpose": "Cover screenshot document and phone frames (--shadow-lg)."
+      },
+      {
+        "name": "dropdown",
+        "value": "0 2px 6px rgba(5, 10, 20, .2), 0 30px 60px -20px rgba(5, 10, 20, .55)",
+        "purpose": "Header menu panels."
+      },
+      {
+        "name": "ember-lift",
+        "value": "0 1px 2px rgba(120, 25, 5, .3), 0 10px 24px -12px rgba(216, 58, 22, .7)",
+        "purpose": "Primary buttons only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "All state transitions (--ease), 0.15-0.25s."
+      },
+      {
+        "name": "rosette-draw",
+        "value": "3.2s cubic-bezier(.16,1,.3,1), clip-path circle from centre, families staggered .1/.35/.6/.85s",
+        "purpose": "The one orchestrated draw-in per page, inside rosette.svg; off under reduced motion."
+      },
+      {
+        "name": "settle",
+        "value": "opacity 0 + translate 0 18px, animation-timeline: view(), range entry 0% to entry 45%",
+        "purpose": "Sections, spreads, ruled rows, cards settle in on scroll; off under reduced motion."
+      },
+      {
+        "name": "drop-in",
+        "value": ".22s, from opacity 0 translateY(-6px)",
+        "purpose": "Header dropdown panels opening."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "iris-wrap",
+        "value": "520px"
+      },
+      {
+        "name": "specs",
+        "value": "760px"
+      },
+      {
+        "name": "spread",
+        "value": "860px"
+      },
+      {
+        "name": "products",
+        "value": "900px"
+      },
+      {
+        "name": "header",
+        "value": "960px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ember action button; the only use of the action ink.",
+      "html": "<a class=\"ds-btn-primary\" href=\"#\">Get started, it's free</a>",
+      "css": ".ds-btn-primary { font-family: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 22px; border-radius: 10px; border: 1px solid transparent; background: #d83a16; color: #fff; font-weight: 600; font-size: 1rem; text-decoration: none; white-space: nowrap; box-shadow: 0 1px 2px rgba(120, 25, 5, .3), 0 10px 24px -12px rgba(216, 58, 22, .7); transition: background-color .2s cubic-bezier(.16, 1, .3, 1), transform .2s cubic-bezier(.16, 1, .3, 1); } .ds-btn-primary:hover { background: #bf3010; } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 2px solid #3d6bff; outline-offset: 3px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary action on paper: hairline border, navy text.",
+      "html": "<a class=\"ds-btn-ghost\" href=\"#\">Open pass.vaultspec.me</a>",
+      "css": ".ds-btn-ghost { font-family: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; display: inline-flex; align-items: center; min-height: 46px; padding: 0 22px; border-radius: 10px; border: 1px solid #b7c3d3; background: transparent; color: #0e1a2b; font-weight: 600; font-size: 1rem; text-decoration: none; transition: border-color .2s cubic-bezier(.16, 1, .3, 1); } .ds-btn-ghost:hover { border-color: #0e1a2b; } .ds-btn-ghost:focus-visible { outline: 2px solid #3d6bff; outline-offset: 3px; }"
+    },
+    {
+      "name": "Ghost Button on Navy",
+      "kind": "button",
+      "refersTo": "button-ghost-on-navy",
+      "description": "Secondary action on the navy stock.",
+      "html": "<div class=\"ds-navy\"><a class=\"ds-btn-ghost-navy\" href=\"#\">How we protect your data</a></div>",
+      "css": ".ds-navy { background: #0e1a2b; padding: 24px; } .ds-btn-ghost-navy { font-family: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; display: inline-flex; align-items: center; min-height: 46px; padding: 0 22px; border-radius: 10px; border: 1px solid rgba(169, 190, 225, .32); color: #eef2f7; font-weight: 600; text-decoration: none; transition: border-color .2s; } .ds-btn-ghost-navy:hover { border-color: #eef2f7; } .ds-btn-ghost-navy:focus-visible { outline: 2px solid #3d6bff; outline-offset: 3px; }"
+    },
+    {
+      "name": "Site Header",
+      "kind": "nav",
+      "refersTo": "site-header",
+      "description": "Sticky navy header with Products/Security/Resources/Business and the Get Pass action.",
+      "html": "<header class=\"ds-header\"><a class=\"ds-brand\" href=\"#\"><span class=\"ds-mark\"></span>VaultSpec</a><nav class=\"ds-nav\"><a href=\"#\">Products</a><a href=\"#\">Security</a><a href=\"#\">Resources</a><a href=\"#\">Business</a></nav><div class=\"ds-cta\"><a class=\"ds-signin\" href=\"#\">Sign in</a><a class=\"ds-btn-small\" href=\"#\">Get Pass</a></div></header>",
+      "css": ".ds-header { font-family: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; display: flex; align-items: center; gap: 28px; min-height: 68px; padding: 0 24px; background: rgba(14, 26, 43, .92); color: #eef2f7; border-bottom: 1px solid rgba(169, 190, 225, .16); backdrop-filter: saturate(1.4) blur(14px); } .ds-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.125rem; letter-spacing: -0.01em; color: inherit; text-decoration: none; } .ds-mark { width: 30px; height: 30px; border-radius: 8px; background: #d83a16; } .ds-nav { display: flex; gap: 4px; } .ds-nav a { padding: 8px 12px; border-radius: 8px; color: #a9b8cc; font-weight: 500; font-size: .9688rem; text-decoration: none; transition: color .15s, background-color .15s; } .ds-nav a:hover { color: #eef2f7; background: rgba(255, 255, 255, .06); } .ds-nav a:focus-visible, .ds-signin:focus-visible, .ds-btn-small:focus-visible { outline: 2px solid #3d6bff; outline-offset: 3px; } .ds-cta { margin-left: auto; display: flex; align-items: center; gap: 10px; } .ds-signin { color: #a9b8cc; font-weight: 500; text-decoration: none; padding: 8px 10px; } .ds-signin:hover { color: #eef2f7; } .ds-btn-small { display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border-radius: 8px; background: #d83a16; color: #fff; font-weight: 600; font-size: .9375rem; text-decoration: none; } .ds-btn-small:hover { background: #bf3010; }"
+    },
+    {
+      "name": "Platform Chip",
+      "kind": "chip",
+      "refersTo": "platform-chip",
+      "description": "Static pill naming where a product runs.",
+      "html": "<ul class=\"ds-platforms\"><li>Mac</li><li>Web</li><li>iPhone &amp; iPad</li><li>Android</li></ul>",
+      "css": ".ds-platforms { font-family: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; } .ds-platforms li { padding: 3px 10px; border-radius: 999px; border: 1px solid #d3dbe6; font-size: .8125rem; font-weight: 500; color: #45556b; }"
+    },
+    {
+      "name": "Product Card",
+      "kind": "card",
+      "refersTo": "product-card",
+      "description": "Sheet-white product card with a guilloche seal cropped off the corner.",
+      "html": "<article class=\"ds-product\"><span class=\"ds-seal\"></span><h3>VaultSpec Pass<small>Password manager</small></h3><p>Passwords, passkeys, two-factor codes and SSH keys in one vault, on every device you use.</p><a class=\"ds-link-arrow\" href=\"#\">Download</a></article>",
+      "css": ".ds-product { font-family: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; position: relative; overflow: hidden; display: grid; gap: 14px; justify-items: start; padding: 32px; border-radius: 22px; background: #fff; border: 1px solid #d3dbe6; color: #0e1a2b; box-shadow: 0 1px 2px rgba(14, 26, 43, .06), 0 18px 40px -18px rgba(14, 26, 43, .28); } .ds-seal { position: absolute; right: -64px; top: -64px; width: 170px; height: 170px; border-radius: 50%; opacity: .45; background: repeating-radial-gradient(circle, transparent 0 5px, #8a6bff 5px 5.6px); } .ds-product h3 { margin: 0; font-size: 1.875rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; } .ds-product h3 small { display: block; margin-top: 3px; font-size: .9375rem; font-weight: 500; letter-spacing: 0; color: #5a6a80; } .ds-product p { margin: 0; color: #45556b; max-width: 46ch; font-size: 1.0625rem; line-height: 1.6; } .ds-link-arrow { font-weight: 600; color: #2a54d6; text-decoration: none; } .ds-link-arrow::after { content: ' \\2192'; display: inline-block; transition: transform .2s cubic-bezier(.16, 1, .3, 1); } .ds-link-arrow:hover::after { transform: translateX(3px); } .ds-link-arrow:focus-visible { outline: 2px solid #3d6bff; outline-offset: 3px; }"
+    },
+    {
+      "name": "Ruled Row",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Hairline-ruled claim row, 5fr heading beside 7fr copy; the system's default list.",
+      "html": "<div class=\"ds-ruled\"><div class=\"ds-row\"><h3>We can't reset your vault</h3><p>If you forget the password that opens your vault, we can't open it for you. That's why Pass gives you a recovery key.</p></div><div class=\"ds-row\"><h3>Open source, all of it</h3><p>The apps and the protocol are on <a href=\"#\">GitHub</a> under GPL-3.0.</p></div></div>",
+      "css": ".ds-ruled { font-family: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; border-top: 1px solid #b7c3d3; color: #0e1a2b; } .ds-row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px 48px; padding: 28px 0; border-bottom: 1px solid #d3dbe6; } .ds-row h3 { margin: 0; font-size: 1.5rem; font-weight: 650; letter-spacing: -0.018em; line-height: 1.2; } .ds-row p { margin: 0; color: #45556b; line-height: 1.6; } .ds-row a { color: #2a54d6; font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 3px; } .ds-row a:focus-visible { outline: 2px solid #3d6bff; outline-offset: 3px; }"
+    },
+    {
+      "name": "Sealed Panel",
+      "kind": "custom",
+      "refersTo": "sealed-panel",
+      "description": "Plaintext beside ciphertext across a guilloche seam; the signature.",
+      "html": "<div class=\"ds-sealed\"><div class=\"ds-side\"><h4>On your device <span>You can read it</span></h4><pre><span class=\"k\">issuer</span>  <span class=\"s\">GitHub</span>\n<span class=\"k\">secret</span>  <span class=\"s\">JBSWY3DPEHPK3PXP</span></pre></div><div class=\"ds-seam\"></div><div class=\"ds-side\"><h4>On our servers <span>Nobody can read it</span></h4><pre class=\"noise\">q9Lr0VwX2mB7tK4yH1cJ8sN5eF3aZ6uP0gD9iQ2oW7lR4xC1vM8b</pre></div></div>",
+      "css": ".ds-sealed { font-family: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; display: grid; grid-template-columns: 1fr 64px 1fr; border: 1px solid rgba(169, 190, 225, .32); border-radius: 20px; overflow: hidden; background: #142640; color: #eef2f7; } .ds-side { padding: 26px; display: grid; gap: 14px; align-content: start; } .ds-side h4 { margin: 0; display: flex; justify-content: space-between; gap: 10px; font-size: 1rem; font-weight: 600; } .ds-side h4 span { font-size: .8125rem; font-weight: 500; color: #8597b1; } .ds-sealed pre { margin: 0; font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace; font-size: .9375rem; font-weight: 500; line-height: 1.75; white-space: pre; overflow-x: auto; } .ds-sealed pre.noise { white-space: pre-wrap; word-break: break-all; color: #8a9dbd; } .ds-sealed .k { color: #ff9d85; } .ds-sealed .s { color: #b7ccff; } .ds-seam { background: repeating-linear-gradient(0deg, transparent 0 6px, rgba(61, 107, 255, .55) 6px 6.6px), linear-gradient(90deg, #142640, transparent 30%, transparent 70%, #142640); }"
+    },
+    {
+      "name": "Screenshot Document with MRZ",
+      "kind": "custom",
+      "refersTo": "mrz-strip",
+      "description": "A screenshot set as a passport data page, closed by a machine-readable zone.",
+      "html": "<figure class=\"ds-doc\"><div class=\"ds-doc-bar\"><span>pass.vaultspec.me</span></div><div class=\"ds-doc-shot\"></div><div class=\"ds-mrz\">P&lt;VSP&lt;PASS&lt;&lt;ENCRYPTED&lt;ON&lt;YOUR&lt;DEVICE&lt;&lt;&lt;&lt;&lt;&lt;</div></figure>",
+      "css": ".ds-doc { margin: 0; border-radius: 18px; background: #fff; border: 1px solid #d3dbe6; overflow: hidden; box-shadow: 0 2px 6px rgba(14, 26, 43, .08), 0 50px 100px -40px rgba(5, 10, 20, .6); } .ds-doc-bar { font-family: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; display: flex; justify-content: center; padding: 10px 16px; border-bottom: 1px solid #d3dbe6; background: linear-gradient(#f7f9fc, #eef2f7); font-size: .8125rem; color: #5a6a80; } .ds-doc-bar span { padding: 3px 14px; border-radius: 6px; background: #fff; border: 1px solid #d3dbe6; } .ds-doc-shot { height: 160px; background: #eef2f7; } .ds-mrz { padding: 14px 18px 16px; border-top: 1px solid #d3dbe6; background: #f7f9fc; font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace; font-weight: 500; font-size: .875rem; line-height: 1.5; letter-spacing: .18em; color: #4a5a70; white-space: nowrap; overflow: hidden; }"
+    },
+    {
+      "name": "Iris Headline",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Display headline on navy with the one iris-wave phrase.",
+      "html": "<div class=\"ds-cover\"><h1>Every password. <span class=\"ds-iris\">Only yours to read.</span></h1></div>",
+      "css": ".ds-cover { font-family: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; background: #0e1a2b; color: #eef2f7; padding: 40px 32px; } .ds-cover h1 { margin: 0; font-size: 4rem; line-height: .98; font-weight: 700; letter-spacing: -0.038em; max-width: 13ch; } .ds-iris { position: relative; white-space: nowrap; } .ds-iris::after { content: ''; position: absolute; left: 0; right: 0; bottom: -.12em; height: .2em; background: linear-gradient(90deg, #4f7bff 0%, #8a6bff 40%, #ff3d86 75%, #ff6a45 100%); -webkit-mask: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 16' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='black' stroke-width='1.3'%3E%3Cpath d='M0 8 C6 14 18 14 24 8 S42 2 48 8'/%3E%3Cpath d='M0 8 C6 2 18 2 24 8 S42 14 48 8'/%3E%3C/g%3E%3C/svg%3E\") repeat-x left center / 1.6em 100%; mask: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 16' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='black' stroke-width='1.3'%3E%3Cpath d='M0 8 C6 14 18 14 24 8 S42 2 48 8'/%3E%3Cpath d='M0 8 C6 2 18 2 24 8 S42 14 48 8'/%3E%3C/g%3E%3C/svg%3E\") repeat-x left center / 1.6em 100%; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Security Print",
+    "overview": "The marketing site for vaultspec.me (home, /pass/, /authenticator/, with /docs/ and /privacy/ sharing its chrome and reading styles) is printed like a passport or a banknote. Its material is the vocabulary of documents that are hard to forge: fine-line guilloche rosettes and bands generated as SVG, an iris ink that runs cobalt to violet to magenta to ember, a microtext rule that reads as a plain line until you look closely, and product screenshots set as the data page of a passport with a machine-readable zone underneath. Security is shown through mechanism (plaintext beside ciphertext, protocol names set in mono) rather than through shields, padlocks or glow.\n\nThe page alternates two stocks. Deep intaglio navy carries the cover, the security spread, the closing panel and all chrome; cool security-paper white carries the reading sections. Density is calm and editorial: one strong headline per section, generous section padding, and content organised by hairline rules rather than boxes. Ember, the logo's own colour, is the only action ink.\n\nThe world rejects the category's dark-hero-plus-gradient-glow template and shield or padlock clip-art. Guilloche is the only ornament, and it is always fine line.",
+    "keyCharacteristics": [
+      "Two stocks: intaglio navy (#0e1a2b) and security paper (#eef2f7), switched by section.",
+      "Iris ink appears only as fine line: guilloche art and the one wavy underline per page.",
+      "Ember (#d83a16) is reserved for primary actions and the release pill badge.",
+      "One typeface, Schibsted Grotesk, for every role; mono only for the MRZ, ciphertext, protocol specs and code.",
+      "Hairline-ruled lists over cards; cards appear only for products and for screenshot documents.",
+      "One orchestrated draw-in per page (the rosette), then stillness."
+    ],
+    "rules": [
+      {
+        "name": "The One Action Ink Rule",
+        "body": "Ember is for doing: primary buttons and the release badge. Never for headings, icons, decoration or borders.",
+        "section": "colors"
+      },
+      {
+        "name": "The Iris Is Line Rule",
+        "body": "The iris never fills a surface, a button or a text glyph. It runs as guilloche stroke and as one wave underline per page, the way iris printing runs under a passport's text.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Stocks Rule",
+        "body": "A section is either navy or paper; there are no mid-tone grey bands and no gradient backgrounds beyond the navy scrims that fade the rosette behind cover and closing text.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Iris Phrase Rule",
+        "body": "Each page underlines exactly one headline phrase with the iris wave (`.iris`). A second iris phrase dilutes the mark.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Means Mechanism Rule",
+        "body": "Monospace appears only where the page shows how something works: ciphertext, MRZ, algorithm names, commands. Never for labels, tags or decoration.",
+        "section": "typography"
+      },
+      {
+        "name": "The Few Boxes Rule",
+        "body": "Lists of claims, limits and facts are hairline-ruled rows, not cards. A box earns its border only when it holds a product, a screenshot or a code sample.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** switch stocks by section: navy for cover, security spread, closing and chrome; paper for reading.",
+      "**Do** keep Ember (#d83a16) for primary actions and the release badge only.",
+      "**Do** put exactly one `.iris` phrase in each page's cover headline.",
+      "**Do** set screenshots as documents: Sheet White frame, 18px radius, and an MRZ line in the mono at 0.18em tracking.",
+      "**Do** show the mechanism in mono (ciphertext, algorithm names, commands) next to the plain-language claim.",
+      "**Do** organise claims as hairline-ruled rows (5fr/7fr) rather than boxed cards.",
+      "**Do** generate new guilloche art with `scripts/guilloche.py` so line weight and iris stops stay consistent.",
+      "**Do** keep motion to one draw-in (the rosette, revealed from its centre) and the scroll-driven settle (18px, entry 0–45%), both off under prefers-reduced-motion."
+    ],
+    "donts": [
+      "**Don't** use shield, padlock or vault-door clip-art, or a gradient glow behind the hero.",
+      "**Don't** fill a surface, button or headline text with the iris gradient.",
+      "**Don't** add a second typeface; Schibsted Grotesk carries every role.",
+      "**Don't** use monospace for labels, tags or small caps decoration.",
+      "**Don't** add a grey mid-tone band between navy and paper.",
+      "**Don't** animate the rosette continuously or add a flip/toggle to the sealed panel.",
+      "**Don't** use hard offset shadows; shadows are long, soft and navy-tinted."
+    ]
+  }
+}

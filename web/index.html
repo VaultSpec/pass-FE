@@ -165,22 +165,21 @@
           <p>Most companies ask for your trust and promise to keep your data safe. We'd rather build things so that your data is safe even if you don't trust us. These are the rules every VaultSpec app follows.</p>
         </div>
 
-        <div class="sealed" role="img" aria-label="A login as it looks on your device, readable, next to the same login as it's stored on our servers, an unreadable string.">
+        <div class="sealed" role="img" aria-label="A two-factor secret as it looks on your device, readable, next to the same secret as it's stored in a backup on our servers, an unreadable string.">
           <div class="sealed-side">
             <h3>On your device <span>You can read it</span></h3>
-<pre aria-hidden="true">{
-  <span class="k">"title"</span>: <span class="s">"GitHub"</span>,
-  <span class="k">"username"</span>: <span class="s">"demo-user"</span>,
-  <span class="k">"password"</span>: <span class="s">"gh-Demo#2026-Vault"</span>,
-  <span class="k">"totp"</span>: <span class="s">"otpauth://totp/…"</span>
-}</pre>
+<pre aria-hidden="true"><span class="d"># a two-factor secret</span>
+<span class="k">issuer</span>  <span class="s">GitHub</span>
+<span class="k">account</span> <span class="s">demo-user</span>
+<span class="k">secret</span>  <span class="s">JBSWY3DPEHPK3PXP</span>
+<span class="k">digits</span>  <span class="s">6</span>  <span class="k">period</span> <span class="s">30s</span></pre>
           </div>
           <div class="sealed-seam" aria-hidden="true"></div>
           <div class="sealed-side">
-            <h3>On our servers <span>Nobody can read it</span></h3>
-<pre class="noise" aria-hidden="true">AZx8Qm1v3kTzP0n7hWc2LrE9yUq5aB4dGs6fJ8iK0oN3tV1xY7cR2wM5eH9pL4zQ8vT1nK6gS3jD0bF7aU2mX5yC8hW4tE9rN1oP6sV3kJ0gQ7d</pre>
+            <h3>In your backup on our servers <span>Nobody can read it</span></h3>
+<pre class="noise" aria-hidden="true">q9Lr0VwX2mB7tK4yH1cJ8sN5eF3aZ6uP0gD9iQ2oW7lR4xC1vM8bT5nY3kE6hS0jA9fG2pU7dL4zI1wO8rB5cV3mK6tX0qN9eJ2sH7yF4aP1uD8gZ5lW</pre>
           </div>
-          <p class="sealed-note">The example login is made up. The difference is real: your data is sealed with a key that only your devices hold.</p>
+          <p class="sealed-note">The example account is made up. The difference is real: everything is sealed with a key that only your devices hold, in Pass and in Authenticator backups alike.</p>
         </div>
 
         <div class="ruled">
