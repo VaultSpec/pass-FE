@@ -6,8 +6,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <link>https://vaultspec.me/pass/appcast.xml</link>
     <description>Updates to VaultSpec Pass for Mac.</description>
     <language>en</language>
+    <item>
+      <title>VaultSpec Pass 1.6</title>
+      <pubDate>Mon, 07 Dec 2026 07:49:59 GMT</pubDate>
+      <sparkle:version>8</sparkle:version>
+      <sparkle:shortVersionString>1.6</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/VaultSpec/pass-ios/releases/tag/v1.6</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<p>VaultSpec Pass 1.6 for Mac. <a href="https://github.com/VaultSpec/pass-ios/releases/tag/v1.6">What's new</a></p>]]></description>
+      <enclosure url="https://github.com/VaultSpec/pass-ios/releases/download/v1.6/VaultSpec-Pass-mac.dmg" length="13363351" type="application/octet-stream"
+                 sparkle:edSignature="eaOWsZOFkXr88AOvYyOcLByPsiLR+/4baLTMBctSWMQzP2nvlPg+8AzekTLY0X9lUq3wyeo09WKt/prC1zmmBA=="/>
+    </item>
   </channel>
-</rss><!-- sparkle-signatures:
-edSignature: 1IR56Px5s7wmhtdZKix+kfoE3aGNrDF9HNake41Jk8L4sxqGycXvIvuzT/KKKAbyyMdJdnqgy3edbqGkG2GrAA==
-length: 601
+</rss>
+<!-- sparkle-signatures:
+edSignature: WHn9atbztnviY24WHNViSCWsULNQYPCg9JzLKtjdT7zsmC2vL10Jn+U1XAe5/7bh7g7iiGyGhwRASQF+0TRFAA==
+length: 1473
 -->
