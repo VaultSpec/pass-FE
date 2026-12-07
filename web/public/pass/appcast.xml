@@ -7,6 +7,17 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <description>Updates to VaultSpec Pass for Mac.</description>
     <language>en</language>
     <item>
+      <title>VaultSpec Pass 1.7.1</title>
+      <pubDate>Mon, 07 Dec 2026 11:12:16 GMT</pubDate>
+      <sparkle:version>10</sparkle:version>
+      <sparkle:shortVersionString>1.7.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>https://github.com/VaultSpec/pass-ios/releases/tag/v1.7.1</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<p>VaultSpec Pass 1.7.1 for Mac. <a href="https://github.com/VaultSpec/pass-ios/releases/tag/v1.7.1">What's new</a></p>]]></description>
+      <enclosure url="https://github.com/VaultSpec/pass-ios/releases/download/v1.7.1/VaultSpec-Pass-mac.dmg" length="13643591" type="application/octet-stream"
+                 sparkle:edSignature="NXf19EwupeGJ4XKfFcRYr0lsY+EIqlL/RUNekkBcdM6VnHY97DfFbfy22JFuZu194oVlc+kcnq5r+I60r3rJDA=="/>
+    </item>
+    <item>
       <title>VaultSpec Pass 1.7</title>
       <pubDate>Mon, 07 Dec 2026 11:00:30 GMT</pubDate>
       <sparkle:version>9</sparkle:version>
@@ -31,6 +42,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: KFEUMpq/ym32667VMtpD2uAcEMXtt5LvuCljqbNrTj0VaFJoBw08/L6D8/jSKdSavyhDc1GIyQQoi9h+BqsEDg==
-length: 2344
+edSignature: Y4zauTXWygnaBRuwrx6IcpRybDr7d3oHfN+OoDhHQJ22AXkXalplZe49mGKHp7oJWZZM+oynQizjCqX/LuC5Aw==
+length: 3228
 -->
