@@ -65,6 +65,11 @@
 		redir @oldApp https://pass.vaultspec.me/ 308
 		# Always the newest notarized Mac build, attached to the latest pass-ios release
 		redir /download/mac https://github.com/VaultSpec/pass-ios/releases/latest/download/VaultSpec-Pass-mac.dmg 302
+		# Windows and Linux: fixed-name copies the build workflows attach to each pass-windows / pass-linux release
+		redir /download/windows https://github.com/VaultSpec/pass-windows/releases/latest/download/VaultSpec-Pass-windows-x64-setup.exe 302
+		redir /download/linux https://github.com/VaultSpec/pass-linux/releases/latest/download/VaultSpec-Pass-linux-x86_64.AppImage 302
+		redir /download/linux/deb https://github.com/VaultSpec/pass-linux/releases/latest/download/VaultSpec-Pass-linux-x86_64.deb 302
+		redir /download/linux/rpm https://github.com/VaultSpec/pass-linux/releases/latest/download/VaultSpec-Pass-linux-x86_64.rpm 302
 		redir /pass /pass/ 308
 		redir /authenticator /authenticator/ 308
 		redir /privacy /privacy/ 308

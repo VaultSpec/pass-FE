@@ -51,7 +51,7 @@ HEADER = '''<a class="skip" href="#top">Skip to content</a>
           <div class="drop-panel resources">
             <div class="drop-col">
               <p>Get the apps</p>
-              <a href="/pass/#download">Download Pass<small>Mac, web, iPhone and Android</small></a>
+              <a href="/pass/#download">Download Pass<small>Mac, Windows, Linux, web and phones</small></a>
               <a href="/authenticator/#download">Download Authenticator<small>App Store and Google Play</small></a>
               <a href="https://github.com/VaultSpec/pass-ios/releases">Release notes<small>What changed in each version</small></a>
             </div>

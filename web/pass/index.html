@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light" />
   <meta name="theme-color" content="#0e1a2b" />
   <title>VaultSpec Pass: every password, only yours to read</title>
-  <meta name="description" content="Passwords, passkeys, two-factor codes and SSH keys in one end-to-end encrypted vault, on Mac, the web, iPhone and Android. Open source, with post-quantum key sharing." />
+  <meta name="description" content="Passwords, passkeys, two-factor codes and SSH keys in one end-to-end encrypted vault, on Mac, Windows, Linux, the web, iPhone and Android. Open source, with post-quantum key sharing." />
   <meta property="og:title" content="VaultSpec Pass" />
   <meta property="og:description" content="Passwords, passkeys and two-factor codes in one end-to-end encrypted vault." />
   <meta property="og:image" content="https://vaultspec.me/landing/screenshots/vault-light.webp" />
@@ -56,7 +56,7 @@
           <div class="drop-panel resources">
             <div class="drop-col">
               <p>Get the apps</p>
-              <a href="/pass/#download">Download Pass<small>Mac, web, iPhone and Android</small></a>
+              <a href="/pass/#download">Download Pass<small>Mac, Windows, Linux, web and phones</small></a>
               <a href="/authenticator/#download">Download Authenticator<small>App Store and Google Play</small></a>
               <a href="https://github.com/VaultSpec/pass-ios/releases">Release notes<small>What changed in each version</small></a>
             </div>
@@ -109,9 +109,9 @@
           <a class="btn btn-primary" href="https://pass.vaultspec.me/">Get started, it's free</a>
           <a class="btn btn-ghost" href="/download/mac"><svg aria-hidden="true"><use href="#i-download" /></svg>Download for Mac</a>
         </div>
-        <a class="release-note" href="https://github.com/VaultSpec/pass-ios/releases/tag/v1.6">
+        <a class="release-note" href="/pass/#download">
           <b>New</b>
-          <span>Pass 1.6 for Mac: Import from 18 password managers, and automatic updates</span>
+          <span>Pass for Windows and Linux: your vault in a desktop app, with automatic updates</span>
         </a>
       </div>
       <div class="wrap cover-doc">
@@ -219,7 +219,7 @@
       <div class="wrap">
         <div class="section-head">
           <h2 id="download-title">Get Pass on your devices.</h2>
-          <p>One account, one vault, encrypted end to end on every device. Start on the web or your Mac; your vault is there when the other apps arrive.</p>
+          <p>One account, one vault, encrypted end to end on every device. Start on the web or your computer; your vault is there when the other apps arrive.</p>
         </div>
         <div class="downloads">
           <div class="dl">
@@ -227,6 +227,18 @@
             <h3>Mac</h3>
             <p>AutoFill in every app and in Safari, plus the SSH agent. macOS 26 or later · <a class="inline" href="https://github.com/VaultSpec/pass-ios/releases/tag/v1.6">What’s new</a></p>
             <div class="dl-action"><a class="inline" href="/download/mac">Download 1.6</a></div>
+          </div>
+          <div class="dl">
+            <svg aria-hidden="true"><use href="#i-laptop" /></svg>
+            <h3>Windows</h3>
+            <p>Your whole vault in a desktop app that updates itself. Windows 10 and 11, x64 · <a class="inline" href="https://github.com/VaultSpec/pass-windows/releases/latest">ARM64 and .msi</a></p>
+            <div class="dl-action"><a class="inline" href="/download/windows">Download 1.0</a></div>
+          </div>
+          <div class="dl">
+            <svg aria-hidden="true"><use href="#i-laptop" /></svg>
+            <h3>Linux</h3>
+            <p>Your whole vault in a desktop app. .deb for Debian and Ubuntu, .rpm for Fedora, and an AppImage for the rest · <a class="inline" href="https://github.com/VaultSpec/pass-linux/releases/latest">All packages, arm64 too</a></p>
+            <div class="dl-action"><a class="btn btn-ghost" href="/download/linux/deb">.deb</a><a class="btn btn-ghost" href="/download/linux/rpm">.rpm</a><a class="inline" href="/download/linux">AppImage</a></div>
           </div>
           <div class="dl">
             <svg aria-hidden="true"><use href="#i-globe" /></svg>
@@ -267,6 +279,9 @@
           <details><summary>Is it the same account as VaultSpec Authenticator?</summary><p>Yes. One VaultSpec account signs you in to both. You can add a second password that only unlocks Pass.</p></details>
           <details><summary>Can I bring my two-factor codes from another app?</summary><p>Yes. Imports bring saved two-factor secrets along, and you can add more by scanning a QR code or pasting a setup key.</p></details>
           <details><summary>What does "post-quantum" mean here?</summary><p>Vault keys are shared with X-Wing (ML-KEM-768 with X25519), so data recorded today stays safe against future quantum computers.</p></details>
+          <details><summary>Is there an app for Windows or Linux?</summary><p>Yes. Pass for Windows runs on Windows 10 and 11 (x64 and ARM64) and updates itself. Pass for Linux comes as a .deb for Debian and Ubuntu, an .rpm for Fedora and openSUSE, and an AppImage for other distributions, on x86_64 and arm64. Both are the same vault as the web app, encrypted on your computer before anything is sent. Get them from <a href="#download">Download</a>.</p></details>
+          <details><summary>Windows warns me before installing Pass. Is it safe?</summary><p>Microsoft SmartScreen can warn about new apps it hasn't seen many people install yet. Check that you downloaded the installer from vaultspec.me or the <a href="https://github.com/VaultSpec/pass-windows/releases">VaultSpec/pass-windows releases</a>, then choose More info, then Run anyway. The app is open source, so you can also build it yourself.</p></details>
+          <details><summary>How do the Linux packages get updates?</summary><p>The AppImage updates itself. For the .deb and .rpm, install the newer package from the <a href="#download">Download</a> section when a new version comes out.</p></details>
           <details><summary>Does Pass cost anything?</summary><p>No, Pass is free right now, with no ads. Paid plans may come later, for things like teams.</p></details>
         </div>
       </div>
