@@ -1,13 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import {
-  AlertCircle, Braces, Briefcase, Building2, Check, Code2, Copy, CreditCard, Database, Eye, EyeOff, FileKey2, FileText, Folder,
-  Gem, Globe, Home, IdCard, Fingerprint, IndianRupee, Key, KeyRound, Landmark, Lock, Mail, Plane, Server, Shield, ShoppingBag, Star, StickyNote, Timer,
-  Ticket, User, Users, Wallet, Wifi, X,
-} from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
-import type { ItemType, Payload } from '../lib/items'
-import { host, text, typeOf } from '../lib/items'
+import { AlertCircle, Check, Copy, Eye, EyeOff, X } from 'lucide-react'
 
 // ─── Logo ────────────────────────────────────────────────────────────────────
 
@@ -36,91 +29,6 @@ export function Logo({ size = 40 }: { size?: number }) {
         {BARS.map(([x, y, h]) => <rect key={x} x={x} y={y} width="4" height={h} rx="2" />)}
       </g>
     </svg>
-  )
-}
-
-// ─── Icons for types and vaults ──────────────────────────────────────────────
-
-export const TYPE_ICON: Record<ItemType, { icon: LucideIcon; tint: string }> = {
-  login: { icon: Globe, tint: '#6EA8FF' },
-  password: { icon: Key, tint: '#2DD4BF' },
-  note: { icon: StickyNote, tint: '#FBBF24' },
-  api_credential: { icon: Code2, tint: '#34D399' },
-  card: { icon: CreditCard, tint: '#F472B6' },
-  identity: { icon: User, tint: '#A78BFA' },
-  bank_account: { icon: Landmark, tint: '#FB923C' },
-  wifi: { icon: Wifi, tint: '#22D3EE' },
-  ssh_key: { icon: FileKey2, tint: '#A3E635' },
-  database: { icon: Database, tint: '#F87171' },
-  server: { icon: Server, tint: '#818CF8' },
-  software_license: { icon: Ticket, tint: '#FACC15' },
-  crypto_wallet: { icon: Wallet, tint: '#F59E0B' },
-  email_account: { icon: Mail, tint: '#38BDF8' },
-  passport: { icon: Plane, tint: '#C084FC' },
-  driver_license: { icon: IdCard, tint: '#4ADE80' },
-  aadhaar: { icon: Fingerprint, tint: '#FB923C' },
-  pan: { icon: IndianRupee, tint: '#60A5FA' },
-  membership: { icon: Gem, tint: '#FB7185' },
-  one_time_code: { icon: Timer, tint: '#5EEAD4' },
-  environment: { icon: Braces, tint: '#86EFAC' },
-}
-
-export function TypeDisc({ type, size = 28 }: { type: ItemType | null; size?: number }) {
-  const spec = type ? TYPE_ICON[type] : { icon: FileText, tint: '#A1A1AA' }
-  const Icon = spec.icon
-  return (
-    <span className="disc" style={{ width: size, height: size, color: spec.tint }} aria-hidden>
-      <Icon size={Math.round(size * 0.46)} strokeWidth={1.75} />
-    </span>
-  )
-}
-
-/** Host worth a brand icon: a login, server, mailbox, or API hostname, not an IP. */
-export function brandHost(payload: Payload): string {
-  const type = typeOf(payload)
-  const raw = type === 'login' ? payload.urls?.[0]
-    : type === 'server' ? text(payload, 'url')
-    : type === 'email_account' ? text(payload, 'email').split('@').pop()
-    : type === 'api_credential' || type === 'database' ? text(payload, 'hostname')
-    : ''
-  const name = host(raw ?? '').toLowerCase()
-  if (!name.includes('.') || /^\d{1,3}(\.\d{1,3}){3}$/.test(name)) return ''
-  return name
-}
-
-export function ItemIcon({ payload, size = 28 }: { payload: Payload; size?: number }) {
-  const site = brandHost(payload)
-  const [broken, setBroken] = useState('')
-  if (site && broken !== site) {
-    const px = Math.round(size * 0.62)
-    return (
-      <span className="disc brand" aria-hidden style={{ width: size, height: size }} title={site}>
-        <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(site)}&sz=64`} alt=""
-          width={px} height={px} referrerPolicy="no-referrer" onError={() => setBroken(site)} />
-      </span>
-    )
-  }
-  return <TypeDisc type={typeOf(payload)} size={size} />
-}
-
-export const VAULT_ICONS: { name: string; icon: LucideIcon }[] = [
-  { name: 'vault', icon: Lock }, { name: 'personal', icon: User }, { name: 'home', icon: Home },
-  { name: 'family', icon: Users }, { name: 'work', icon: Briefcase }, { name: 'finance', icon: Building2 },
-  { name: 'travel', icon: Plane }, { name: 'shopping', icon: ShoppingBag }, { name: 'code', icon: Code2 },
-  { name: 'shield', icon: Shield }, { name: 'star', icon: Star }, { name: 'folder', icon: Folder },
-]
-
-export const vaultIcon = (name: string): LucideIcon => VAULT_ICONS.find((v) => v.name === name)?.icon ?? Folder
-
-export function VaultBadge({ icon, size = 34, all = false, selected = false }: { icon?: string; size?: number; all?: boolean; selected?: boolean }) {
-  const Icon = all ? KeyRound : vaultIcon(icon ?? '')
-  return (
-    <span className="disc" aria-hidden style={{
-      width: size, height: size, color: selected ? '#fff' : 'var(--text)',
-      background: selected ? 'var(--accent)' : undefined, borderColor: selected ? 'var(--accent)' : undefined,
-    }}>
-      <Icon size={Math.round(size * 0.5)} strokeWidth={1.75} />
-    </span>
   )
 }
 

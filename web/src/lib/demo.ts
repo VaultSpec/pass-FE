@@ -17,7 +17,7 @@ const passkey = (rp: string, name: string) => ({
   user_display_name: 'Demo User', key: 'ZGVtbw', created: '2026-10-02T09:14:00Z',
 })
 
-const VAULTS = [vault('v-personal', 'Personal', 'personal'), vault('v-work', 'Work', 'work'), vault('v-family', 'Family', 'family', false)]
+const VAULTS = [vault('v-personal', 'Personal', 'personal'), vault('v-work', 'Work', 'work'), vault('v-family', 'Family', 'family', false), vault('v-finance', 'Finance', 'finance')]
 
 const ITEMS: [string, Payload][] = [
   ['v-personal', { type: 'login', title: 'GitHub', username: 'demo-user', password: 'gh-Demo#2026-Vault', urls: ['https://github.com'],
@@ -56,6 +56,25 @@ const ITEMS: [string, Payload][] = [
   ['v-work', { type: 'ssh_key', title: 'Build box', key_type: 'ed25519', public_key: 'ssh-ed25519 AAAADEMO demo@acme', passphrase: 'demo' }],
   ['v-family', { type: 'login', title: 'Disney+', username: 'family@vaultspec.dev', password: 'Mickey-Demo-2026', urls: ['https://disneyplus.com'] }],
   ['v-family', { type: 'bank_account', title: 'Joint savings', bank_name: 'Demo Bank', account_number: '000123456789' }],
+  // Card networks, Indian banks and VaultSpec's own sites (same as the Apple apps' demo vault)
+  ["v-finance", {"type": "card", "title": "HDFC Millennia", "cardholder": "Demo User", "number": "4111111111111111", "expiry": "04/29", "cvv": "123", "card_type": "Visa", "bank_name": "HDFC Bank", "favorite": true}],
+  ["v-finance", {"type": "card", "title": "SBI SimplyCLICK", "cardholder": "Demo User", "number": "5105105105105100", "expiry": "11/28", "cvv": "123", "bank_name": "State Bank of India", "favorite": false}],
+  ["v-finance", {"type": "card", "title": "ICICI Amazon Pay", "cardholder": "Demo User", "number": "4012888888881881", "expiry": "07/30", "cvv": "123", "card_type": "Visa", "bank_name": "ICICI Bank", "favorite": false}],
+  ["v-finance", {"type": "card", "title": "Axis Ace", "cardholder": "Demo User", "number": "4000056655665556", "expiry": "02/29", "cvv": "123", "bank_name": "Axis Bank", "favorite": false}],
+  ["v-finance", {"type": "card", "title": "Kotak 811 Debit", "cardholder": "Demo User", "number": "6070810000000006", "expiry": "09/31", "cvv": "123", "card_type": "RuPay", "bank_name": "Kotak Mahindra Bank", "favorite": false}],
+  ["v-finance", {"type": "card", "title": "IDFC First Wealth", "cardholder": "Demo User", "number": "5555555555554444", "expiry": "12/29", "cvv": "123", "card_type": "Mastercard", "bank_name": "IDFC First Bank", "favorite": false}],
+  ["v-finance", {"type": "card", "title": "Canara RuPay Platinum", "cardholder": "Demo User", "number": "6521530000000006", "expiry": "06/30", "cvv": "123", "bank_name": "Canara Bank", "favorite": false}],
+  ["v-finance", {"type": "card", "title": "Amex Platinum Travel", "cardholder": "Demo User", "number": "378282246310005", "expiry": "01/30", "cvv": "123", "favorite": false}],
+  ["v-finance", {"type": "card", "title": "World Mastercard", "cardholder": "Demo User", "number": "2223003122003222", "expiry": "03/29", "cvv": "123", "favorite": false}],
+  ["v-finance", {"type": "card", "title": "RuPay Select", "cardholder": "Demo User", "number": "8171000000000004", "expiry": "10/28", "cvv": "123", "favorite": false}],
+  ["v-finance", {"type": "card", "title": "Discover it", "cardholder": "Demo User", "number": "6011111111111117", "expiry": "05/28", "cvv": "123", "favorite": false}],
+  ["v-finance", {"type": "card", "title": "Diners Club Black", "cardholder": "Demo User", "number": "36227206271667", "expiry": "08/30", "cvv": "123", "favorite": false}],
+  ["v-finance", {"type": "card", "title": "JCB Platinum", "cardholder": "Demo User", "number": "3530111333300000", "expiry": "12/28", "cvv": "123", "favorite": false}],
+  ["v-finance", {"type": "card", "title": "Debit Card", "cardholder": "Demo User", "number": "4000000000000002", "expiry": "09/27", "cvv": "123", "fields": [{"id": "f-type", "label": "type", "kind": "text", "value": "Visa"}], "favorite": false}],
+  ["v-finance", {"type": "bank_account", "title": "PNB Savings", "bank_name": "Punjab National Bank", "account_holder": "Demo User", "account_number": "0123000100045678", "routing_code": "PUNB0012300", "favorite": false}],
+  ["v-finance", {"type": "bank_account", "title": "Salary account", "bank_name": "Union Bank of India", "account_holder": "Demo User", "account_number": "520101234567890", "routing_code": "UBIN0552011", "favorite": false}],
+  ["v-personal", {"type": "login", "title": "VaultSpec", "username": "demo.user@vaultspec.dev", "password": "Demo-Vault-Spec-2026!", "urls": ["https://vaultspec.me"], "favorite": true}],
+  ["v-work", {"type": "login", "title": "VaultSpec Pass (web)", "username": "demo.user@vaultspec.dev", "password": "Pass-Web-Demo-2026", "urls": ["https://pass.vaultspec.me"], "favorite": false}],
 ]
 
 export function loadDemo() {

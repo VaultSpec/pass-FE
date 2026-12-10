@@ -3,7 +3,8 @@ import { ArrowUpRight, Plus, Search, Timer } from 'lucide-react'
 import { displayTitle, formatCode, matches, parseTotp, subtitle, totpCode, totpRemaining, totpsOf } from '../lib/items'
 import { useStore } from '../lib/store'
 import type { Item } from '../lib/store'
-import { IconButton, ItemIcon, useCopy } from '../ui/kit'
+import { IconButton, useCopy } from '../ui/kit'
+import { ItemIcon } from '../ui/itemIcons'
 import { Page } from './Page'
 
 /** Every live one-time code in the current vault selection. */

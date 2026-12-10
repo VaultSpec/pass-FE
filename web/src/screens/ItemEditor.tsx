@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { DragEvent } from 'react'
 import { ArrowLeft, Dices, Minus, Plus, QrCode, Sparkles, Trash2, X } from 'lucide-react'
 import { ATTACHMENT_MAX_BYTES } from '../crypto/vsp'
@@ -9,9 +9,11 @@ import {
 import type { Attachment, CustomField, FieldKind, ItemType, Payload, UsernameOptions } from '../lib/items'
 import { Failure, useStore } from '../lib/store'
 import type { Item, NewFile } from '../lib/store'
-import { Button, Confirm, ErrorText, IconButton, ItemIcon, PasswordInput, Toggle, useOutside, useToast } from '../ui/kit'
+import { Button, Confirm, ErrorText, IconButton, PasswordInput, Toggle, useOutside, useToast } from '../ui/kit'
+import { ItemIcon } from '../ui/itemIcons'
 import { fileIcon } from './ItemDetail'
 import { ScanQrModal } from '../ui/ScanQr'
+import { ALL_BANKS, ALL_NETWORKS, BANKS, detectNetwork, NETWORKS, promotingLegacyCardType } from '../lib/cards'
 import { keysProblem, variablesOf, withVariables } from '../lib/env'
 import { cleaned, editable as editableVariables, EnvVariablesEditor } from './EnvVariables'
 import type { EditableVariable } from './EnvVariables'
@@ -37,7 +39,7 @@ export function ItemEditor({ item, type, prefill, onCancel, onSaved, onDeleted }
 }) {
   const store = useStore()
   const toast = useToast()
-  const base: Payload = item?.payload ?? { ...newPayload(type), ...prefill }
+  const base: Payload = item ? promotingLegacyCardType(item.payload) : { ...newPayload(type), ...prefill }
   const editType = typeOf(base)
   const specs = editType ? TYPES[editType].fields : []
   const editable = store.vaults.filter((v) => v.canEdit)
@@ -140,7 +142,7 @@ export function ItemEditor({ item, type, prefill, onCancel, onSaved, onDeleted }
       </div>
       <form className="editor" onSubmit={(e) => { e.preventDefault(); void save() }}>
         <div className="row" style={{ gap: 16 }}>
-          <ItemIcon payload={{ ...base, title, urls }} size={44} />
+          <ItemIcon payload={{ ...base, ...values, title, urls }} size={44} />
           <input className="editor-title" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!item} aria-label="Title" />
         </div>
 
@@ -158,7 +160,8 @@ export function ItemEditor({ item, type, prefill, onCancel, onSaved, onDeleted }
             {specs.map((s) => (
               <label key={s.key}>
                 <span className="label">{s.label}</span>
-                <FieldInput kind={s.kind} value={values[s.key] ?? ''} onChange={(v) => set(s.key, v)} generate={generatorFor(type, s.key)} onScanned={scanned} />
+                <FieldInput kind={s.kind} value={values[s.key] ?? ''} onChange={(v) => set(s.key, v)} generate={generatorFor(type, s.key)} onScanned={scanned}
+                  {...choicesFor(editType, s.key, values)} />
               </label>
             ))}
             {editType === 'login' ? (
@@ -250,9 +253,23 @@ export function ItemEditor({ item, type, prefill, onCancel, onSaved, onDeleted }
   )
 }
 
-function FieldInput({ kind, value, onChange, generate, onScanned }: {
+/** Card Type and Bank: a list to pick from (networks, Indian banks); typing anything else still works. */
+function choicesFor(type: ItemType | null, key: string, values: Record<string, string>): { choices?: string[]; placeholder?: string } {
+  if (type === 'card' && key === 'card_type') {
+    const detected = detectNetwork(values.number ?? '')
+    return { choices: ALL_NETWORKS.map((n) => NETWORKS[n].name), placeholder: detected ? `${NETWORKS[detected].name} (from the number)` : 'Choose or type' }
+  }
+  if ((type === 'card' || type === 'bank_account') && key === 'bank_name') {
+    return { choices: ALL_BANKS.map((b) => BANKS[b].name), placeholder: 'Choose or type a bank' }
+  }
+  return {}
+}
+
+function FieldInput({ kind, value, onChange, generate, onScanned, choices, placeholder }: {
   kind: FieldKind; value: string; onChange: (v: string) => void; generate?: Generate; onScanned?: (link: string) => void
+  choices?: string[]; placeholder?: string
 }) {
+  const listId = useId()
   const store = useStore()
   const [scanning, setScanning] = useState(false)
   if (kind === 'totp') {
@@ -287,6 +304,15 @@ function FieldInput({ kind, value, onChange, generate, onScanned }: {
         <input className="input" value={value} onChange={(e) => onChange(e.target.value)} spellCheck={false} autoComplete="off" />
         <IconButton label="Generate username" onClick={() => onChange(newUsername())}><Sparkles size={17} /></IconButton>
       </div>
+    )
+  }
+  if (choices) {
+    return (
+      <>
+        <input className="input" value={value} onChange={(e) => onChange(e.target.value)} list={listId} placeholder={placeholder}
+          spellCheck={false} autoComplete="off" />
+        <datalist id={listId}>{choices.map((c) => <option key={c} value={c} />)}</datalist>
+      </>
     )
   }
   const type = kind === 'date' ? 'date' : kind === 'month_year' ? 'month' : kind === 'email' ? 'email' : kind === 'phone' ? 'tel' : kind === 'url' ? 'url' : 'text'

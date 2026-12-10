@@ -2,6 +2,7 @@
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha1 } from '@noble/hashes/legacy.js'
 import { sha256, sha512 } from '@noble/hashes/sha2.js'
+import { cardNetwork, NETWORKS } from './cards'
 
 export type FieldKind =
   | 'text' | 'concealed' | 'totp' | 'url' | 'email' | 'phone' | 'date' | 'month_year' | 'multiline'
@@ -30,7 +31,7 @@ export const TYPES: Record<ItemType, { label: string; fields: FieldSpec[] }> = {
   password: { label: 'Password', fields: [f('password', 'Password', 'concealed')] },
   note: { label: 'Secure Note', fields: [] },
   api_credential: { label: 'API Credential', fields: [f('username', 'Username'), f('credential', 'Credential', 'concealed'), f('key_type', 'Type'), f('hostname', 'Hostname', 'url'), f('expires', 'Expires', 'date')] },
-  card: { label: 'Credit Card', fields: [f('cardholder', 'Cardholder Name'), f('number', 'Card Number', 'concealed'), f('expiry', 'Expiry (MM/YY)'), f('cvv', 'Security Code', 'concealed'), f('pin', 'PIN', 'concealed')] },
+  card: { label: 'Credit Card', fields: [f('cardholder', 'Cardholder Name'), f('number', 'Card Number', 'concealed'), f('expiry', 'Expiry (MM/YY)'), f('cvv', 'Security Code', 'concealed'), f('pin', 'PIN', 'concealed'), f('card_type', 'Card Type'), f('bank_name', 'Bank')] },
   identity: { label: 'Identity', fields: [f('full_name', 'Full Name'), f('email', 'Email', 'email'), f('phone', 'Phone', 'phone'), f('company', 'Company'), f('address', 'Address', 'multiline'), f('birthday', 'Birthday', 'date')] },
   bank_account: { label: 'Bank Account', fields: [f('bank_name', 'Bank'), f('account_holder', 'Account Holder'), f('account_number', 'Account Number', 'concealed'), f('routing_code', 'IFSC / Routing Number'), f('swift', 'SWIFT / BIC'), f('pin', 'PIN', 'concealed')] },
   wifi: { label: 'Wi-Fi', fields: [f('ssid', 'Network Name'), f('password', 'Password', 'concealed'), f('security', 'Security')] },
@@ -95,7 +96,8 @@ export function subtitle(p: Payload): string {
     case 'login': return text(p, 'username') || host(p.urls?.[0] ?? '')
     case 'card': {
       const n = text(p, 'number').replace(/\D/g, '')
-      return n ? `•••• ${n.slice(-4)}` : text(p, 'cardholder')
+      const network = cardNetwork(p)
+      return n ? [network ? NETWORKS[network].short : '', `•••• ${n.slice(-4)}`].filter(Boolean).join(' ') : text(p, 'cardholder')
     }
     case 'note': return (p.notes ?? '').split('\n')[0].slice(0, 80)
     case 'identity': return text(p, 'full_name') || text(p, 'email')

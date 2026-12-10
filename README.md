@@ -33,4 +33,5 @@ How Pass keeps your data private: [vaultspec.me/privacy](https://vaultspec.me/pr
 ## Licence
 
 [GPL-3.0](LICENSE). The site's font, Schibsted Grotesk, is under the
-[SIL Open Font License](web/public/landing/fonts/OFL.txt).
+[SIL Open Font License](web/public/landing/fonts/OFL.txt). Item icons are Phosphor (MIT) and card and bank logos
+Simple Icons (CC0); see [ICONS.md](ICONS.md).

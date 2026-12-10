@@ -9,14 +9,17 @@ import type { Attachment, CustomField, FieldKind, FieldSpec, Passkey } from '../
 import { useStore } from '../lib/store'
 import type { Item } from '../lib/store'
 import { saveBlob } from '../lib/export'
-import { Confirm, CopyButton, ErrorText, IconButton, ItemIcon, Spinner, useCopy, useToast } from '../ui/kit'
+import { Confirm, CopyButton, ErrorText, IconButton, Spinner, useCopy, useToast } from '../ui/kit'
+import { ItemIcon } from '../ui/itemIcons'
 import { MoveItemModal } from './Vaults'
+import { bankNamed, networkNamed, promotingLegacyCardType } from '../lib/cards'
+import { BankLogo, NetworkLogo } from '../ui/itemIcons'
 import { variablesOf, writeDotEnv, writeReference } from '../lib/env'
 
 export function ItemDetail({ item, onBack, onEdit, onMoved }: { item: Item; onBack: () => void; onEdit: () => void; onMoved: (i: Item) => void }) {
   const store = useStore()
   const toast = useToast()
-  const p = item.payload
+  const p = promotingLegacyCardType(item.payload)
   const type = typeOf(p)
   const vault = store.vault(item.vaultId)
   const canEdit = !!vault?.canEdit
@@ -57,7 +60,7 @@ export function ItemDetail({ item, onBack, onEdit, onMoved }: { item: Item; onBa
         <div className="fields">
           {builtin.length || (p.urls?.length && type === 'login') ? (
             <div className="group">
-              {builtin.map(([spec, value]) => <ValueRow key={spec.key} label={spec.label} kind={spec.kind} value={value} cardNumber={spec.key === 'number'} />)}
+              {builtin.map(([spec, value]) => <ValueRow key={spec.key} label={spec.label} kind={spec.kind} value={value} cardNumber={spec.key === 'number'} leading={fieldLogo(spec.key, value)} />)}
               {type === 'login' && p.urls?.length ? <Websites urls={p.urls} /> : null}
             </div>
           ) : null}
@@ -133,9 +136,17 @@ function Variables({ item, vaultName }: { item: Item; vaultName: string }) {
   )
 }
 
-function ValueRow({ label, kind, value, cardNumber, display: displayOverride, title, more, onMore, mono: monoAlways, after }: {
+/** The network's or bank's logo beside a Card Type or Bank value it names. */
+function fieldLogo(key: string, value: string): ReactNode {
+  const network = key === 'card_type' ? networkNamed(value) : null
+  if (network) return <NetworkLogo network={network} size={30} />
+  const bank = key === 'bank_name' ? bankNamed(value) : null
+  return bank ? <BankLogo bank={bank} size={30} /> : null
+}
+
+function ValueRow({ label, kind, value, cardNumber, display: displayOverride, title, more, onMore, mono: monoAlways, after, leading }: {
   label: string; kind: FieldKind; value: string; cardNumber?: boolean; display?: string; title?: string; more?: number; onMore?: () => void
-  mono?: boolean; after?: ReactNode
+  mono?: boolean; after?: ReactNode; leading?: ReactNode
 }) {
   const [shown, setShown] = useState(false)
   const copy = useCopy()
@@ -150,6 +161,7 @@ function ValueRow({ label, kind, value, cardNumber, display: displayOverride, ti
   }
   return (
     <div className="field-row">
+      {leading}
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="k">{label}</div>
         <div className={`v copyable ${mono ? 'mono' : ''}`} onClick={() => copy(value, `${label} copied`)} title={title ?? 'Click to copy'}>

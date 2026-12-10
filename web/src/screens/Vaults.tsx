@@ -5,7 +5,9 @@ import type { ItemType } from '../lib/items'
 import type { StorageUsage } from '../lib/api'
 import { useStore } from '../lib/store'
 import type { Item, VaultInfo } from '../lib/store'
-import { Button, Confirm, ErrorText, Field, Modal, Spinner, TypeDisc, VAULT_ICONS, VaultBadge, useToast } from '../ui/kit'
+import { Button, Confirm, ErrorText, Field, Modal, Spinner, useToast } from '../ui/kit'
+import { TypeDisc, VAULT_ICONS, VaultBadge } from '../ui/itemIcons'
+import { Ph } from '../ui/phosphor'
 
 export const roleLabel = (role: string) =>
   role === 'owner' ? 'Yours' : role === 'admin' ? 'Shared · admin' : role === 'editor' ? 'Shared · can edit' : 'Shared · view only'
@@ -139,8 +141,8 @@ export function VaultEditModal({ vault, onClose, onCreated }: { vault: VaultInfo
       <div>
         <span className="label">Icon</span>
         <div className="icon-grid">
-          {VAULT_ICONS.map(({ name: n, icon: Icon }) => (
-            <button key={n} type="button" aria-pressed={icon === n} aria-label={n} onClick={() => setIcon(n)}><Icon size={20} /></button>
+          {VAULT_ICONS.map(({ name: n, icon: glyph }) => (
+            <button key={n} type="button" aria-pressed={icon === n} aria-label={n} onClick={() => setIcon(n)}><Ph name={glyph} size={22} /></button>
           ))}
         </div>
       </div>

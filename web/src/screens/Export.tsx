@@ -4,7 +4,8 @@ import { buildExport, saveBlob } from '../lib/export'
 import { EXPORT_PASSWORD_MIN } from '../lib/exportCrypto'
 import type { ExportFormat } from '../lib/export'
 import { useStore } from '../lib/store'
-import { Button, ErrorText, Field, Modal, PasswordInput, VaultBadge, useToast } from '../ui/kit'
+import { Button, ErrorText, Field, Modal, PasswordInput, useToast } from '../ui/kit'
+import { VaultBadge } from '../ui/itemIcons'
 import { Page } from './Page'
 
 const FORMATS: { id: ExportFormat; title: string; detail: string; icon: typeof FileJson }[] = [

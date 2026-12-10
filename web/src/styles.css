@@ -201,6 +201,13 @@ button.group-row:hover { background: var(--raised); }
 .disc { display: grid; place-items: center; flex: none; border-radius: 8px; background: var(--well); border: 1px solid var(--outline); }
 .disc.brand { background: var(--surface); }
 .disc.brand img { object-fit: contain; }
+.disc.logo-disc { border: 0; background: none; overflow: hidden; }
+.disc.logo-disc .logo { width: 100%; height: 100%; }
+.disc.network-logo { background: #fff; overflow: hidden; }
+.disc.bank-logo { border-color: rgb(255 255 255 / 0.14); overflow: hidden; }
+.card-icon { position: relative; display: inline-grid; flex: none; }
+.card-icon > .disc { width: 100%; height: 100%; }
+.network-chip { position: absolute; right: -18%; bottom: -10%; display: grid; place-items: center; background: #fff; border: 0.5px solid rgb(0 0 0 / 0.12); box-shadow: 0 0.5px 1.5px rgb(0 0 0 / 0.3); overflow: hidden; }
 
 .empty { display: grid; place-items: center; text-align: center; gap: var(--s3); padding: var(--s6); color: var(--muted); }
 .empty .disc { margin-bottom: 4px; }

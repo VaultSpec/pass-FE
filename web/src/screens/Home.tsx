@@ -7,7 +7,9 @@ import { ALL_TYPES, displayTitle, matches, subtitle, totpsOf, TYPES } from '../l
 import type { ItemType, Payload } from '../lib/items'
 import { useStore } from '../lib/store'
 import type { Item } from '../lib/store'
-import { IconButton, ItemIcon, Logo, TYPE_ICON, useOutside, VaultBadge, vaultIcon } from '../ui/kit'
+import { IconButton, Logo, useOutside } from '../ui/kit'
+import { ItemIcon, TYPE_ICON, VaultBadge, vaultIcon } from '../ui/itemIcons'
+import { Ph } from '../ui/phosphor'
 import { ItemDetail } from './ItemDetail'
 import { ItemEditor } from './ItemEditor'
 import { NewItemModal, VaultPicker, VaultsModal } from './Vaults'
@@ -276,10 +278,9 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
           <Layers size={15} strokeWidth={1.75} />All Vaults<span className="count">{store.items.length}</span>
         </button>
         {store.vaults.map((v) => {
-          const Icon = vaultIcon(v.icon)
           return (
             <button key={v.id} className="side-item" aria-current={onVaultRoute && store.selectedVault === v.id} onClick={() => onVault(v.id)}>
-              <Icon size={15} strokeWidth={1.75} /><span className="truncate">{v.name}</span>
+              <Ph name={vaultIcon(v.icon)} size={16} /><span className="truncate">{v.name}</span>
               <span className="count">{store.items.filter((i) => i.vaultId === v.id).length}</span>
             </button>
           )
@@ -293,10 +294,9 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
           <Star size={15} strokeWidth={1.75} />Favorites<span className="count">{favs}</span>
         </button>
         {types.map((t) => {
-          const Icon = TYPE_ICON[t].icon
           return (
             <button key={t} className="side-item" aria-current={onVaultRoute && filter === t} onClick={() => onFilter(t)}>
-              <Icon size={15} strokeWidth={1.75} /><span className="truncate">{TYPES[t].label}</span>
+              <Ph name={TYPE_ICON[t].icon} size={16} color={TYPE_ICON[t].tint} /><span className="truncate">{TYPES[t].label}</span>
               <span className="count">{inVault.filter((i) => i.payload.type === t).length}</span>
             </button>
           )
