@@ -55,14 +55,20 @@ export function brandHost(payload: Payload): string {
     : type === 'api_credential' || type === 'database' ? text(payload, 'hostname')
     : ''
   const name = host(raw ?? '').toLowerCase()
-  if (!name.includes('.') || /^\d{1,3}(\.\d{1,3}){3}$/.test(name)) return ''
+  // Nothing on the local network: bare IPs, .local and .internal names
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(name) || /\.(local|internal|lan|home|localhost)$/.test(name)) return ''
   return name
 }
+
+/** Where a site's own icon may be: its apple-touch-icon, then its favicon. Fetched from the site itself, never a third party. */
+const SITE_ICON_PATHS = ['/apple-touch-icon.png', '/favicon.ico']
 
 /** VaultSpec's own items show the Pass logo; logins a site icon; cards their bank and network; the rest their type. */
 export function ItemIcon({ payload, size = 28 }: { payload: Payload; size?: number }) {
   const site = brandHost(payload)
-  const [broken, setBroken] = useState('')
+  // Index into SITE_ICON_PATHS of the first that hasn't failed for this site
+  const [attempt, setAttempt] = useState({ site: '', index: 0 })
+  const index = attempt.site === site ? attempt.index : 0
   const type = typeOf(payload)
   if (isVaultSpecItem(payload)) return <span className="disc logo-disc" aria-hidden style={{ width: size, height: size }}><Logo size={size} /></span>
   if (type === 'card') return <CardIcon network={cardNetwork(payload)} bank={indianBank(payload)} size={size} />
@@ -70,12 +76,14 @@ export function ItemIcon({ payload, size = 28 }: { payload: Payload; size?: numb
     const bank = indianBank(payload)
     return bank ? <BankLogo bank={bank} size={size} /> : <TypeDisc type={type} size={size} />
   }
-  if (site && broken !== site) {
-    const px = Math.round(size * 0.62)
+  if (site && index < SITE_ICON_PATHS.length) {
+    const px = Math.round(size * 0.56)
     return (
       <span className="disc brand" aria-hidden style={{ width: size, height: size }} title={site}>
-        <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(site)}&sz=64`} alt=""
-          width={px} height={px} referrerPolicy="no-referrer" onError={() => setBroken(site)} />
+        <img key={index} src={`https://${site}${SITE_ICON_PATHS[index]}`} alt="" width={px} height={px} loading="lazy"
+          referrerPolicy="no-referrer" style={{ borderRadius: Math.round(size * 0.12) }}
+          onLoad={e => { if (e.currentTarget.naturalWidth < 16) setAttempt({ site, index: index + 1 }) }}
+          onError={() => setAttempt({ site, index: index + 1 })} />
       </span>
     )
   }
