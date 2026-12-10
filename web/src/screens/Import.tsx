@@ -7,7 +7,10 @@ import type { ImportFormat, ImportSource, ParseResult } from '../import/sources'
 import { formatBytes, TYPES, typeOf } from '../lib/items'
 import type { ItemType } from '../lib/items'
 import { useStore } from '../lib/store'
-import { Button, ErrorText, IconButton, Modal, VaultBadge } from '../ui/kit'
+import { argon2 } from '../crypto/kdf'
+import { fromUtf8 } from '../crypto/vsp'
+import { asEncryptedExport, decryptExport, WrongExportPassword } from '../lib/exportCrypto'
+import { Button, ErrorText, Field, IconButton, Modal, PasswordInput, VaultBadge } from '../ui/kit'
 import { Page } from './Page'
 
 const NEW_VAULT = '__new__'
@@ -30,6 +33,9 @@ export function ImportPage({ onMenu, onDone }: { onMenu: () => void; onDone: (va
   const [parsing, setParsing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [parsed, setParsed] = useState<ParseResult | null>(null)
+  /** The chosen file is a password-protected VaultSpec export: ask for its password before reading it. */
+  const [sealed, setSealed] = useState(false)
+  const [filePassword, setFilePassword] = useState('')
 
   const pick = (s: ImportSource) => {
     setSource(s); setFormat(s.formats[0]); setFile(null); setError(null); setNewName(`${s.name.split(' /')[0]} Import`)
@@ -40,12 +46,22 @@ export function ImportPage({ onMenu, onDone }: { onMenu: () => void; onDone: (va
     if (!file || !format) return
     setParsing(true); setError(null)
     try {
-      const result = await format.parse(await readFile(file))
+      let read = await readFile(file)
+      const envelope = file.name.toLowerCase().endsWith('.json') ? asEncryptedExport(read.text()) : null
+      if (envelope) {
+        if (!sealed || !filePassword) { setSealed(true); return }
+        const { contents, data } = await decryptExport(envelope, filePassword, argon2)
+        let cached: string | null = null
+        read = { name: `vaultspec-export.${contents}`, data: new Uint8Array(data), text: () => (cached ??= fromUtf8(data)) }
+      }
+      // Whatever source was picked, a protected VaultSpec export is read as VaultSpec
+      const reader = envelope ? SOURCES.find((s) => s.id === 'vaultspec')!.formats[0] : format
+      const result = await reader.parse(read)
       const named = result.groups.filter((g) => g.name && g.items.length)
       if (named.length > 1) setParsed(result)
       else await process(result, false)
     } catch (e) {
-      setError(e instanceof ImportError ? e.message : `This file couldn’t be read. ${(e as Error).message}`)
+      setError(e instanceof ImportError || e instanceof WrongExportPassword ? e.message : `This file couldn’t be read. ${(e as Error).message}`)
     } finally {
       setParsing(false)
     }
@@ -135,7 +151,12 @@ export function ImportPage({ onMenu, onDone }: { onMenu: () => void; onDone: (va
             <ol className="instructions">{format.steps.map((s) => <li key={s}>{s}</li>)}</ol>
           </div>
 
-          <FilePicker file={file} accept={format.accept} onFile={(f) => { setFile(f); setError(null) }} />
+          <FilePicker file={file} accept={format.accept} onFile={(f) => { setFile(f); setError(null); setSealed(false); setFilePassword('') }} />
+          {sealed ? (
+            <Field label="Export password" hint="This export is password-protected. Enter the password chosen when it was exported.">
+              <PasswordInput value={filePassword} onChange={(v) => { setFilePassword(v); setError(null) }} autoFocus mono={false} />
+            </Field>
+          ) : null}
 
           <label>
             <span className="label">Import into</span>
@@ -154,7 +175,7 @@ export function ImportPage({ onMenu, onDone }: { onMenu: () => void; onDone: (va
 
           <ErrorText>{error}</ErrorText>
           <div className="row" style={{ justifyContent: 'flex-end' }}>
-            <Button size="lg" onClick={runImport} working={parsing} disabled={!file || (dest === NEW_VAULT && !newName.trim())}>
+            <Button size="lg" onClick={runImport} working={parsing} disabled={!file || (sealed && !filePassword) || (dest === NEW_VAULT && !newName.trim())}>
               <FileUp size={18} />Import
             </Button>
           </div>
@@ -184,9 +205,9 @@ export function ImportPage({ onMenu, onDone }: { onMenu: () => void; onDone: (va
             {stage.failed ? <div className="stat"><div className="n" style={{ color: 'var(--danger)' }}>{stage.failed}</div><div className="l">Failed</div></div> : null}
           </div>
           {stage.notes.map((n) => <div key={n} className="notice info"><Info size={18} /><span>{n}</span></div>)}
-          <div className="notice"><AlertTriangle size={18} /><span>The export file you imported isn’t encrypted. Delete it from your computer and empty the trash.</span></div>
+          {sealed ? null : <div className="notice"><AlertTriangle size={18} /><span>The export file you imported isn’t encrypted. Delete it from your computer and empty the trash.</span></div>}
           <div className="row" style={{ justifyContent: 'flex-end' }}>
-            <Button variant="secondary" onClick={() => { setStage({ name: 'choose' }); setFile(null); setSource(null) }}>Import Another</Button>
+            <Button variant="secondary" onClick={() => { setStage({ name: 'choose' }); setFile(null); setSource(null); setSealed(false); setFilePassword('') }}>Import Another</Button>
             <Button onClick={() => onDone(stage.vaults > 1 ? null : stage.firstVault)}>View Items</Button>
           </div>
         </div>

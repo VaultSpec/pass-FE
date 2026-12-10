@@ -744,11 +744,12 @@ export interface VaultSpecExport {
 
 const vaultSpecJSON: ImportFormat = {
   id: 'json', label: 'VaultSpec export (.json or .zip)', accept: ['.json', '.zip'],
-  steps: ['In VaultSpec Pass on the web, open Settings → Export.', 'Choose VaultSpec JSON (or ZIP with files) and save it.'],
+  steps: ['In VaultSpec Pass, open Export (on the web: Settings → Export).', 'Choose VaultSpec JSON (or ZIP with files) and save it. If you protected it with a password, you’ll be asked for it.'],
   parse: (f) => {
     const text = f.name.toLowerCase().endsWith('.zip') ? zipText(readZip(f.data), (n) => n.endsWith('vaultspec-export.json')) : f.text()
     if (!text) throw new ImportError('This ZIP has no vaultspec-export.json inside.')
     const data = parseJSON(text, 'VaultSpec') as VaultSpecExport
+    if ((data as { format?: string }).format === 'vaultspec-pass-encrypted-export') throw new ImportError('This export is password-protected. Enter its password to import it.')
     if (data.format !== 'vaultspec-pass-export' || !Array.isArray(data.vaults)) throw new ImportError('This isn’t a VaultSpec Pass export.')
     const c = new Collector()
     let files = 0

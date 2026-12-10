@@ -3,6 +3,8 @@ import type { VaultSpecExport } from '../import/sources'
 import { displayTitle, text, TYPES, typeOf } from './items'
 import type { Attachment, Payload } from './items'
 import type { Item, VaultInfo } from './store'
+import { argon2 } from '../crypto/kdf'
+import { encryptExport } from './exportCrypto'
 
 export type ExportFormat = 'json' | 'zip' | 'csv'
 
@@ -56,6 +58,19 @@ export function exportCSV(vaults: VaultInfo[], items: Item[]): string {
 }
 
 export async function buildExport(
+  format: ExportFormat, vaults: VaultInfo[], items: Item[],
+  openFile: (item: Item, file: Attachment) => Promise<Blob>,
+  onFile?: (done: number, total: number) => void,
+  password?: string,
+): Promise<{ blob: Blob; name: string }> {
+  const plain = await buildPlainExport(format, vaults, items, openFile, onFile)
+  if (!password || format === 'csv') return plain
+  // Password-protected: the JSON or ZIP sealed inside a small JSON wrapper (FE/spec/protocol.md, "Encrypted exports")
+  const sealed = await encryptExport(new Uint8Array(await plain.blob.arrayBuffer()), format, password, argon2)
+  return { blob: new Blob([JSON.stringify(sealed)], { type: 'application/json' }), name: `vaultspec-pass-${stamp()}-encrypted.json` }
+}
+
+async function buildPlainExport(
   format: ExportFormat, vaults: VaultInfo[], items: Item[],
   openFile: (item: Item, file: Attachment) => Promise<Blob>,
   onFile?: (done: number, total: number) => void,

@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { AlertTriangle, FileArchive, FileJson, FileSpreadsheet, Upload } from 'lucide-react'
+import { AlertTriangle, FileArchive, FileJson, FileSpreadsheet, LockKeyhole, Upload } from 'lucide-react'
 import { buildExport, saveBlob } from '../lib/export'
+import { EXPORT_PASSWORD_MIN } from '../lib/exportCrypto'
 import type { ExportFormat } from '../lib/export'
 import { useStore } from '../lib/store'
 import { Button, ErrorText, Field, Modal, PasswordInput, VaultBadge, useToast } from '../ui/kit'
@@ -22,20 +23,34 @@ export function ExportPage({ onMenu }: { onMenu: () => void }) {
   const [working, setWorking] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [protect, setProtect] = useState(true)
+  const [filePassword, setFilePassword] = useState('')
+  const [filePassword2, setFilePassword2] = useState('')
+  const [fileError, setFileError] = useState<string | null>(null)
 
   const vaults = store.vaults.filter((v) => chosen.has(v.id))
   const items = store.items.filter((i) => chosen.has(i.vaultId))
   const files = items.reduce((n, i) => n + (i.payload.attachments?.length ?? 0), 0)
+  const encrypted = protect && format !== 'csv'
+
+  const start = () => {
+    if (encrypted) {
+      if (filePassword.length < EXPORT_PASSWORD_MIN) return setFileError(`Use at least ${EXPORT_PASSWORD_MIN} characters.`)
+      if (filePassword !== filePassword2) return setFileError('The passwords don’t match.')
+    }
+    setFileError(null)
+    setConfirming(true)
+  }
 
   const run = async () => {
     setWorking(true); setError(null)
     try {
       if (!(await store.checkPassword(password))) throw new Error('That password isn’t right.')
       const { blob, name } = await buildExport(format, vaults, items, (i, f) => store.openFile(i, f),
-        (done, total) => setProgress(`Decrypting files ${done} of ${total}…`))
+        (done, total) => setProgress(`Decrypting files ${done} of ${total}…`), encrypted ? filePassword : undefined)
       saveBlob(blob, name)
       toast('Export downloaded')
-      setConfirming(false); setPassword('')
+      setConfirming(false); setPassword(''); setFilePassword(''); setFilePassword2('')
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -44,7 +59,7 @@ export function ExportPage({ onMenu }: { onMenu: () => void }) {
   }
 
   return (
-    <Page title="Export" onMenu={onMenu} subtitle="Download a copy of your vaults. Exports are not encrypted, so keep the file safe and delete it when you’re done.">
+    <Page title="Export" onMenu={onMenu} subtitle="Download a copy of your vaults. Protect it with a password to keep it safe wherever you store it.">
       <section className="section">
         <div className="group-title">Format</div>
         {FORMATS.map((f) => (
@@ -75,13 +90,41 @@ export function ExportPage({ onMenu }: { onMenu: () => void }) {
         </div>
       </section>
 
+      {format !== 'csv' ? (
+        <section className="section">
+          <div className="group-title">Protection</div>
+          <label className="group-row" style={{ cursor: 'pointer' }}>
+            <LockKeyhole size={22} className="muted" />
+            <span className="grow"><span style={{ display: 'block', fontWeight: 600 }}>Protect with a password</span>
+              <span className="muted small">Encrypted with AES-256-GCM. Imports back into VaultSpec Pass on any device or account.</span></span>
+            <input type="checkbox" style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} checked={protect} onChange={(e) => setProtect(e.target.checked)} />
+          </label>
+          {protect ? (
+            <div className="stack" style={{ gap: 12 }}>
+              <Field label="Export password" hint={`At least ${EXPORT_PASSWORD_MIN} characters. You’ll need it to import the file; we can’t recover it.`}>
+                <PasswordInput value={filePassword} onChange={(v) => { setFilePassword(v); setFileError(null) }} autoComplete="new-password" mono={false} />
+              </Field>
+              <Field label="Confirm export password">
+                <PasswordInput value={filePassword2} onChange={(v) => { setFilePassword2(v); setFileError(null) }} autoComplete="new-password" mono={false} />
+              </Field>
+              <ErrorText>{fileError}</ErrorText>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
       <div className="notice"><AlertTriangle size={18} /><span>
-        Anyone with the exported file can read everything in it.{format !== 'zip' && files ? ` ${files} attached file${files === 1 ? ' isn’t' : 's aren’t'} included; choose ZIP to include them.` : ''}
+        {encrypted
+          ? 'Keep the export password somewhere other than this vault. Without it, nobody, including us, can open the file.'
+          : format === 'csv'
+            ? 'CSV can’t be encrypted. Anyone with the file can read everything in it, so delete it once you’ve used it.'
+            : 'Anyone with the exported file can read everything in it.'}
+        {format !== 'zip' && files ? ` ${files} attached file${files === 1 ? ' isn’t' : 's aren’t'} included; choose ZIP to include them.` : ''}
       </span></div>
 
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         <span className="muted small grow">{items.length} item{items.length === 1 ? '' : 's'} from {vaults.length} vault{vaults.length === 1 ? '' : 's'}</span>
-        <Button size="lg" disabled={!items.length} onClick={() => setConfirming(true)}><Upload size={18} />Export</Button>
+        <Button size="lg" disabled={!items.length} onClick={start}><Upload size={18} />Export</Button>
       </div>
 
       {confirming ? (
@@ -89,7 +132,7 @@ export function ExportPage({ onMenu }: { onMenu: () => void }) {
           <Button variant="secondary" onClick={() => setConfirming(false)} disabled={working}>Cancel</Button>
           <Button onClick={run} working={working} disabled={!password}>Download</Button>
         </>}>
-          <p className="muted small">Enter your {store.account?.unlock_mode === 'second_password' ? 'second password' : 'password'} to export {items.length} items unencrypted.</p>
+          <p className="muted small">Enter your {store.account?.unlock_mode === 'second_password' ? 'second password' : 'password'} to export {items.length} items{encrypted ? ' in a password-protected file' : ' unencrypted'}.</p>
           <Field label={store.account?.unlock_mode === 'second_password' ? 'Second password' : 'Password'}>
             <PasswordInput value={password} onChange={setPassword} autoFocus mono={false} />
           </Field>
