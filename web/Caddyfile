@@ -73,6 +73,7 @@
 		redir /pass /pass/ 308
 		redir /authenticator /authenticator/ 308
 		redir /privacy /privacy/ 308
+		redir /delete-account /delete-account/ 308
 		redir /docs /docs/ 308
 		redir /docs/ssh /docs/ssh/ 308
 		redir /docs/vsp /docs/vsp/ 308

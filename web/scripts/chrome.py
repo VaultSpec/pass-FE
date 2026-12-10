@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGES = ["index.html", "pass/index.html", "authenticator/index.html", "privacy/index.html",
+PAGES = ["index.html", "pass/index.html", "authenticator/index.html", "privacy/index.html", "delete-account/index.html",
          "docs/index.html", "docs/ssh/index.html", "docs/vsp/index.html", "docs/mcp/index.html"]
 
 ICON = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"'
