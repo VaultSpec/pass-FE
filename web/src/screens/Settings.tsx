@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Check, ChevronRight, Copy, Download, Fingerprint, KeyRound, Laptop, Layers, Lock, LogOut, Monitor, Moon, ShieldCheck, ShieldPlus, Smartphone, Sun, Timer, Trash2, TriangleAlert, Upload } from 'lucide-react'
+import { Check, ChevronRight, Copy, Download, Fingerprint, KeyRound, Laptop, Layers, Lock, LogOut, Monitor, Moon, ShieldCheck, ShieldPlus, Smartphone, Sun, Timer, Trash2, TriangleAlert, Upload, UserX } from 'lucide-react'
 import { encode } from 'uqr'
 import type { DeviceSession, TotpMethod, TotpSetup, TwoFactorState } from '../lib/api'
 import { AUTO_LOCK_KEY, useStore } from '../lib/store'
 import { Button, Confirm, ErrorText, Field, IconButton, Modal, PasswordInput, Spinner, useCopy, useToast } from '../ui/kit'
 import { navigate } from './Home'
 import { Page } from './Page'
+
+/** Deleting the whole VaultSpec account happens on the web, confirmed by an emailed link. */
+const ACCOUNT_DELETION_URL = 'https://api.vaultspec.in/v1/account/delete'
 
 export const AUTO_LOCK_CHOICES: [number, string][] = [[1, '1 min'], [5, '5 min'], [15, '15 min'], [60, '1 hour'], [0, 'Never']]
 export const THEME_KEY = 'vsp.web.theme'
@@ -127,7 +130,9 @@ export function Settings({ onMenu, onManageVaults }: { onMenu: () => void; onMan
       <Section title="Account">
         <div className="group">
           <Row icon={<LogOut size={17} />} title="Sign out" description="This browser forgets your account." onClick={() => setModal('signout')} />
-          <Row icon={<Trash2 size={17} />} title="Delete Pass account" description="Erases your vaults, items and files everywhere." danger onClick={() => setModal('delete')} />
+          <Row icon={<Trash2 size={17} />} title="Delete Pass data" description="Erases your vaults, items and files everywhere. Your VaultSpec account stays." danger onClick={() => setModal('delete')} />
+          <Row icon={<UserX size={17} />} title="Delete account" description="Your VaultSpec account, Authenticator backups and Pass data, confirmed by email." danger
+            onClick={() => window.open(ACCOUNT_DELETION_URL, '_blank', 'noopener')} />
         </div>
         <p className="faint tiny" style={{ textAlign: 'center', marginTop: 16 }}>VaultSpec Pass for the web</p>
       </Section>
