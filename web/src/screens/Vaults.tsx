@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, ChevronRight, Plus, Settings2 } from 'lucide-react'
+import { Check, ChevronRight, Plus, Settings2, Users } from 'lucide-react'
 import { formatBytes, NEW_ITEM_GROUPS, TYPES } from '../lib/items'
 import type { ItemType } from '../lib/items'
 import type { StorageUsage } from '../lib/api'
@@ -8,6 +8,7 @@ import type { Item, VaultInfo } from '../lib/store'
 import { Button, Confirm, ErrorText, Field, Modal, Spinner, useToast } from '../ui/kit'
 import { TypeDisc, VAULT_ICONS, VaultBadge } from '../ui/itemIcons'
 import { Ph } from '../ui/phosphor'
+import { SharingModal } from './Sharing'
 
 export const roleLabel = (role: string) =>
   role === 'owner' ? 'Yours' : role === 'admin' ? 'Shared · admin' : role === 'editor' ? 'Shared · can edit' : 'Shared · view only'
@@ -67,23 +68,33 @@ export function VaultPicker({ onPick, onManage, onClose }: { onPick: (id: string
 export function VaultsModal({ onClose }: { onClose: () => void }) {
   const store = useStore()
   const [editing, setEditing] = useState<VaultInfo | 'new' | null>(null)
+  const [sharing, setSharing] = useState<VaultInfo | null>(null)
   const [usage, setUsage] = useState<StorageUsage | null>(null)
   useEffect(() => { store.storageUsage().then(setUsage).catch(() => {}) }, [store])
 
+  if (sharing) return <SharingModal vault={sharing} onClose={() => setSharing(null)} />
   if (editing) return <VaultEditModal vault={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
   const pct = usage ? Math.min(100, (usage.used / usage.limit) * 100) : 0
   return (
     <Modal title="Vaults & File Storage" onClose={onClose}>
       <div className="group">
         {store.vaults.map((v) => (
-          <button key={v.id} className="group-row" onClick={() => v.canRename && setEditing(v)} disabled={!v.canRename} style={{ cursor: v.canRename ? 'pointer' : 'default' }}>
-            <VaultBadge icon={v.icon} size={28} />
-            <span className="grow">
-              <span style={{ display: 'block', fontWeight: 600 }}>{v.name}</span>
-              <span className="muted small">{roleLabel(v.role)} · {count(store.items.filter((i) => i.vaultId === v.id).length)}</span>
-            </span>
-            {v.canRename ? <ChevronRight size={18} className="muted" /> : null}
-          </button>
+          <div key={v.id} className="group-row" style={{ padding: 0, gap: 0 }}>
+            <button className="group-row grow" onClick={() => setEditing(v)} disabled={!v.canRename}
+              style={{ cursor: v.canRename ? 'pointer' : 'default', background: 'none', border: 0 }}>
+              <VaultBadge icon={v.icon} size={28} />
+              <span className="grow" style={{ textAlign: 'left' }}>
+                <span style={{ display: 'block', fontWeight: 600 }}>{v.name}</span>
+                <span className="muted small">{roleLabel(v.role)} · {count(store.items.filter((i) => i.vaultId === v.id).length)}</span>
+              </span>
+              {v.canRename ? <ChevronRight size={18} className="muted" /> : null}
+            </button>
+            <button className="btn btn-secondary btn-sm" style={{ marginRight: 12, flex: 'none' }} onClick={() => setSharing(v)}
+              aria-label={`Sharing for ${v.name}${v.invitesReady ? `, ${v.invitesReady} ready to share` : ''}`}>
+              <Users size={15} />{v.canShare ? 'Share' : 'People'}
+              {v.invitesReady ? <span className="badge accent" style={{ height: 18, padding: '0 6px', marginLeft: 4 }}>{v.invitesReady}</span> : null}
+            </button>
+          </div>
         ))}
         <button className="add-row" onClick={() => setEditing('new')}><span className="plus"><Plus size={15} /></span>New Vault</button>
       </div>

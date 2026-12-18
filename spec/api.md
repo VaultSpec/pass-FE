@@ -16,7 +16,7 @@ and may show `message`.
 | 403 | `email_not_verified`, `forbidden`, `invalid_signature` |
 | 503 | `cloud_unavailable` (couldn't reach VaultSpec Cloud; try again), `attachments_unavailable` |
 | 404 | `not_found` (also for vaults you can't access) |
-| 409 | `version_conflict` (header `X-Current-Version`), `exists`, `vault_keys_mismatch`, `too_many`, `upload_missing` |
+| 409 | `version_conflict` (header `X-Current-Version`), `key_changed` (header `X-Key-Epoch`), `exists`, `vault_keys_mismatch`, `too_many`, `upload_missing` |
 | 413 | `too_large` (file over 25 MB), `quota_exceeded` (the vault owner's 1 GB of files is used up) |
 | 422 | `invalid_request`, `size_mismatch` |
 | 429 | `rate_limited` (header `Retry-After`) |
@@ -134,13 +134,41 @@ signed out. Vault data is untouched.
 | `POST /vaults {id, metadata, wrapped_key}` | signed in | `wrapped_key` is the vault key wrapped for yourself; you become owner |
 | `PATCH /vaults/{id} {metadata}` | admin | |
 | `DELETE /vaults/{id}` | owner | Items and files are erased; the vault becomes a tombstone |
-| `GET /vaults/{id}/members` | viewer | `[{user_id, email, role, added_by}]` |
-| `POST /vaults/{id}/members {user_id, role, wrapped_key}` | admin | Wrap with *their* verified X-Wing key |
-| `PATCH /vaults/{id}/members/{uid} {role}` | admin | The owner can't be changed |
-| `DELETE /vaults/{id}/members/{uid}` | admin, or yourself to leave | Then rotate the vault key (re-wrap for the rest) |
-| `PUT /vaults/{id}/items/{item_id} {data, expected_version}` | editor | `expected_version` 0 creates; otherwise it must equal the current version |
+| `GET /vaults/{id}/members` | viewer | `{members: [{user_id, email, role, added_by, grant_signature}], invites: […]}`. Only admins see `invites`. |
+| `POST /vaults/{id}/members {user_id, role, wrapped_key, grant_signature}` | admin | Wrap with *their* verified X-Wing key. The member is emailed. |
+| `PATCH /vaults/{id}/members/{uid} {role, grant_signature}` | admin | The owner can't be changed |
+| `DELETE /vaults/{id}/members/{uid}` | admin, or yourself to leave | They lose the vault on their next sync |
+| `POST /vaults/{id}/invites {email, role}` | admin | For someone without Pass; see *Sharing* |
+| `DELETE /vaults/{id}/invites/{invite_id}` | admin | Cancels an invitation |
+| `PUT /vaults/{id}/items/{item_id} {data, expected_version, key_epoch}` | editor | `expected_version` 0 creates; otherwise it must equal the current version |
 | `DELETE /vaults/{id}/items/{item_id}?expected_version=N` | editor | Leaves a tombstone; the item's files are deleted |
-| `POST /vaults/{id}/items/{item_id}/move {expected_version, to_vault_id, to_item_id, data}` | editor in both | See *Moving an item* |
+| `POST /vaults/{id}/items/{item_id}/move {expected_version, to_vault_id, to_item_id, data, to_key_epoch}` | editor in both | See *Moving an item* |
+
+## Sharing
+
+**Sharing with someone who has Pass**
+1. `POST /users/lookup {email}`, then verify `public_keys_signature` and offer the fingerprint for comparison.
+2. Remember their key hash (`protocol.md` §8.4) the first time. If it changes later, warn clearly before sharing again.
+3. Wrap the vault key for them (§6), sign the grant (§8.3: `org_id` null, `kind` `user`, `recipient_epoch` their
+   `key_version`) and `POST /vaults/{id}/members`.
+
+**Sharing with someone without Pass:** lookup returns 404, so `POST /vaults/{id}/invites`. They're emailed. Once they
+set up Pass, `/sync` shows `invites_ready` above 0 on that vault for its admins, and `GET /vaults/{id}/members` lists
+the invitation with their `user_id`. The admin's app then does steps 1 to 3, which closes the invitation. Invitations
+last 14 days. Inviting someone who already has Pass returns 409 `exists`.
+
+**Checking a vault you were given.** `/sync` gives each vault's `added_by`, `grant_signature` and `key_epoch`. Verify
+the signature with `added_by`'s keys and the key you unwrapped. A missing signature (older apps, or a role change
+without one) shows as "not verified", never as an error. Ask before trusting a vault whose signature fails.
+
+**Removing someone** stops the server sending them anything; their apps drop the vault on the next sync. They may have
+copied what they could see, so remind the admin to change those passwords. Changing the vault key arrives with
+business plan B3.
+
+**Vault key epochs.** Each vault has a `key_epoch`, 1 until its key is first changed. Writes send the epoch they used
+(`key_epoch`, or `to_key_epoch` when moving). Version 1 items are accepted only at epoch 1, and version 2 items
+(§8.2) only when their `e` matches. Otherwise the answer is 409 `key_changed`: sync, then seal the item again.
+Leaving the field out means epoch 1. Apps read version 2 items from B1, and start writing them in B3.
 
 **409 `version_conflict`:** another device changed the item.
 1. Sync.
