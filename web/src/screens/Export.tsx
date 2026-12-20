@@ -18,7 +18,8 @@ export function ExportPage({ onMenu }: { onMenu: () => void }) {
   const store = useStore()
   const toast = useToast()
   const [format, setFormat] = useState<ExportFormat>('json')
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set(store.vaults.map((v) => v.id)))
+  const blocked = store.rules.noExport, allowed = store.vaults.filter((v) => !v.orgId || !blocked.includes(v.orgId))
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(allowed.map((v) => v.id)))
   const [confirming, setConfirming] = useState(false)
   const [password, setPassword] = useState('')
   const [working, setWorking] = useState(false)
@@ -29,8 +30,8 @@ export function ExportPage({ onMenu }: { onMenu: () => void }) {
   const [filePassword2, setFilePassword2] = useState('')
   const [fileError, setFileError] = useState<string | null>(null)
 
-  const vaults = store.vaults.filter((v) => chosen.has(v.id))
-  const items = store.items.filter((i) => chosen.has(i.vaultId))
+  const vaults = allowed.filter((v) => chosen.has(v.id))
+  const items = store.items.filter((i) => vaults.some((v) => v.id === i.vaultId))
   const files = items.reduce((n, i) => n + (i.payload.attachments?.length ?? 0), 0)
   const encrypted = protect && format !== 'csv'
 
@@ -74,12 +75,12 @@ export function ExportPage({ onMenu }: { onMenu: () => void }) {
 
       <section className="section">
         <div className="row"><div className="group-title grow" style={{ margin: '0 4px' }}>Vaults</div>
-          <button className="link-btn small" onClick={() => setChosen(chosen.size === store.vaults.length ? new Set() : new Set(store.vaults.map((v) => v.id)))}>
-            {chosen.size === store.vaults.length ? 'Select none' : 'Select all'}
+          <button className="link-btn small" onClick={() => setChosen(chosen.size === allowed.length ? new Set() : new Set(allowed.map((v) => v.id)))}>
+            {chosen.size === allowed.length ? 'Select none' : 'Select all'}
           </button>
         </div>
         <div className="group">
-          {store.vaults.map((v) => (
+          {allowed.map((v) => (
             <label key={v.id} className="group-row" style={{ cursor: 'pointer' }}>
               <VaultBadge icon={v.icon} size={36} />
               <span className="grow"><span style={{ display: 'block', fontWeight: 600 }}>{v.name}</span>
@@ -89,6 +90,7 @@ export function ExportPage({ onMenu }: { onMenu: () => void }) {
             </label>
           ))}
         </div>
+        {allowed.length < store.vaults.length ? <p className="muted small" style={{ margin: '4px 4px 0' }}>{store.orgs.filter((o) => blocked.includes(o.id)).map((o) => o.name).join(' and ')} doesn’t allow exporting its vaults.</p> : null}
       </section>
 
       {format !== 'csv' ? (

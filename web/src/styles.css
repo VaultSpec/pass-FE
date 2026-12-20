@@ -666,3 +666,14 @@ button.set-row:hover { background: var(--raised); }
 .org-counts dt { color: var(--muted); font-size: 13px; }
 .org-counts dd { margin: 4px 0 0; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (max-width: 560px) { .org-counts { grid-template-columns: repeat(2, 1fr); } }
+
+/* Policies and recovery (business plan B4) */
+.rule-select { width: 190px; flex: none; }
+.save-bar { position: sticky; bottom: 12px; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 14px; }
+.lose { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 14px; }
+@media (max-width: 560px) {
+  .group-row:has(> .rule-select) { flex-wrap: wrap; }
+  .group-row > .rule-select { width: 100%; }
+  .save-bar { flex-wrap: wrap; }
+  .save-bar > .grow { flex-basis: 100%; }
+}

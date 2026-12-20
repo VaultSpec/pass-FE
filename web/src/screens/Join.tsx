@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { Building2, EyeOff, Info, KeyRound, ShieldCheck } from 'lucide-react'
 import type { MyOrgInvite } from '../lib/api'
 import { orgRoleLabel } from '../lib/orgs'
+import { withheldText } from '../lib/recovery'
+import { navigate } from './Home'
 import { useStore } from '../lib/store'
 import { Button, Confirm, ErrorText, Modal, Spinner } from '../ui/kit'
 import { OrgBadge } from './Admin'
@@ -76,8 +78,8 @@ export function OrgNotices({ onJoin }: { onJoin: (link: InviteLink) => void }) {
   const store = useStore()
   const invite = store.orgInvites[0]
   const waiting = store.orgs.find((o) => o.status === 'waiting'), suspended = store.orgs.find((o) => o.status === 'suspended')
-  const problem = store.orgs.find((o) => o.problem)
-  if (!invite && !waiting && !suspended && !problem) return null
+  const problem = store.orgs.find((o) => o.problem), held = store.orgs.find((o) => o.withheld?.length)
+  if (!invite && !waiting && !suspended && !problem && !held) return null
   return (
     <div style={{ padding: '0 12px 8px', display: 'grid', gap: 8 }}>
       {invite ? (
@@ -89,6 +91,10 @@ export function OrgNotices({ onJoin }: { onJoin: (link: InviteLink) => void }) {
       ) : null}
       {waiting ? <div className="notice info small" style={{ padding: 12 }}><Info size={16} /><span>Waiting for {waiting.name} to confirm you.</span></div> : null}
       {suspended ? <div className="notice small" style={{ padding: 12 }}><Info size={16} /><span>{suspended.name} suspended your access, so its vaults aren’t shown.</span></div> : null}
+      {held ? (
+        <div className="notice small" role="status" style={{ padding: 12 }}><Info size={16} /><span className="grow">To open {held.name}’s vaults, {withheldText(held.withheld!)}.</span>
+          {held.withheld!.some((w) => w !== 'app') ? <Button size="sm" onClick={() => navigate('settings')}>Settings</Button> : null}</div>
+      ) : null}
       {problem ? <div className="notice small" role="alert" style={{ padding: 12 }}><Info size={16} /><span><b>{problem.name}:</b> {problem.problem}</span></div> : null}
     </div>
   )
