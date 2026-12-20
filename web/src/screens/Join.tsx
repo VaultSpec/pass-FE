@@ -63,7 +63,7 @@ export function JoinModal({ link, onClose }: { link: InviteLink; onClose: () => 
       </div>
       <div className="group">
         <div className="group-row"><span className="ico"><Building2 size={17} /></span><span className="grow">You get a private work vault. Colleagues can’t see it, but {invite.org_name}’s owners can open it with the recovery key, for example if you leave.</span></div>
-        <div className="group-row"><span className="ico"><EyeOff size={17} /></span><span className="grow">Your personal vaults stay yours. Nobody at {invite.org_name} can open or see them.</span></div>
+        <div className="group-row"><span className="ico"><EyeOff size={17} /></span><span className="grow">Your personal vaults stay yours. {invite.org_name} can’t open or see them unless you share them.</span></div>
         <div className="group-row"><span className="ico"><KeyRound size={17} /></span><span className="grow">Its admins can sign you out of VaultSpec Pass on all your devices, for example if one is lost.</span></div>
       </div>
       <ErrorText>{error}</ErrorText>
