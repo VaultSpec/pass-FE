@@ -758,7 +758,7 @@
           "vaults"
         ],
         "summary": "List Members",
-        "description": "Members, with the grant signatures their apps check. Admins also see open invitations.",
+        "description": "Members and teams, with the grant signatures apps check. Admins also see open invitations.",
         "operationId": "list_members_vaults__vault_id__members_get",
         "security": [
           {
@@ -935,7 +935,7 @@
           "vaults"
         ],
         "summary": "Remove Member",
-        "description": "Admins remove others; anyone but the owner can leave. The server stops sending them the vault at once, and\ntheir apps delete their copy on the next sync. Changing the vault's key comes with business plan B3.",
+        "description": "Admins remove others; anyone but the owner can leave. The server stops sending them the vault at once, and\ntheir apps delete their copy on the next sync. The vault then waits for a new key, which an app that can open it\nmakes (vault_keys.py).",
         "operationId": "remove_member_vaults__vault_id__members__user_id__delete",
         "security": [
           {
@@ -1288,12 +1288,71 @@
         }
       }
     },
+    "/vaults/{vault_id}/rotate-key": {
+      "post": {
+        "tags": [
+          "vaults"
+        ],
+        "summary": "Rotate Key",
+        "operationId": "rotate_key_vaults__vault_id__rotate_key_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "vault_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Vault Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateVaultKeyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotateVaultKeyResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sync": {
       "get": {
         "tags": [
           "sync"
         ],
         "summary": "Sync",
+        "description": "`page` caps the items in one answer. If there are more, `next` is the `cursor` for the next call (with the same\n`since`); its vaults and orgs are empty. An app keeps `revision` only once it has every page. Items that change\nin between are left out and come with the next sync. `app` is what the app understands: 3 opens team vaults.",
         "operationId": "sync_sync_get",
         "security": [
           {
@@ -1310,6 +1369,53 @@
               "minimum": 0,
               "default": 0,
               "title": "Since"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 5000,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "app",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 999,
+              "minimum": 0,
+              "default": 0,
+              "title": "App"
             }
           }
         ],
@@ -1815,7 +1921,7 @@
           "orgs"
         ],
         "summary": "People",
-        "description": "Owners, admins and auditors see everyone; others see active people (to share with them).",
+        "description": "Owners, admins and auditors see everyone, and who uses an app too old for teams; others see active people.",
         "operationId": "people_orgs__org_id__people_get",
         "security": [
           {
@@ -2699,10 +2805,666 @@
           }
         }
       }
+    },
+    "/orgs/{org_id}/teams": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "List Teams",
+        "description": "Everyone active sees the teams and who is in them, as the log already shows; owners also get their keys.",
+        "operationId": "list_teams_orgs__org_id__teams_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TeamOut"
+                  },
+                  "title": "Response List Teams Orgs  Org Id  Teams Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Create Team",
+        "operationId": "create_team_orgs__org_id__teams_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTeamRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Create Team Orgs  Org Id  Teams Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/teams/{team_id}": {
+      "patch": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Update Team",
+        "description": "The name, and whether new people join it when they're confirmed.",
+        "operationId": "update_team_orgs__org_id__teams__team_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Team Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTeamRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Update Team Orgs  Org Id  Teams  Team Id  Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/teams/{team_id}/remove": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Remove Team",
+        "description": "Removes the team. Its vaults stay, without the people who could open them only through it.",
+        "operationId": "remove_team_orgs__org_id__teams__team_id__remove_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Team Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamEntryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/teams/{team_id}/members/{user_id}": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Change Team Member",
+        "description": "Adds someone, makes them a manager or a member, removes them, or leaves: whatever the signed entry says.",
+        "operationId": "change_team_member_orgs__org_id__teams__team_id__members__user_id__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Team Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamMemberRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/teams/{team_id}/rotate-key": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Rotate Team Key",
+        "description": "The team's next key. Vaults stay on the version they were shared with until their own keys change.",
+        "operationId": "rotate_team_key_orgs__org_id__teams__team_id__rotate_key_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Team Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateTeamKeyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Rotate Team Key Orgs  Org Id  Teams  Team Id  Rotate Key Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vaults/{vault_id}/teams/{team_id}": {
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Share With Team",
+        "description": "Shares an organisation vault with a team, or changes its role. Personal and private vaults never go to teams.",
+        "operationId": "share_with_team_vaults__vault_id__teams__team_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "vault_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Vault Id"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Team Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareWithTeamRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Share With Team Vaults  Vault Id  Teams  Team Id  Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Unshare With Team",
+        "operationId": "unshare_with_team_vaults__vault_id__teams__team_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "vault_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Vault Id"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Team Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/people/{user_id}/access": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "What Can They Open",
+        "description": "Every organisation vault someone can open, and how. Owners, admins and auditors; anyone for themselves.",
+        "operationId": "what_can_they_open_orgs__org_id__people__user_id__access_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccessOut"
+                  },
+                  "title": "Response What Can They Open Orgs  Org Id  People  User Id  Access Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AccessOut": {
+        "properties": {
+          "vault_id": {
+            "type": "string",
+            "title": "Vault Id"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "editor",
+              "admin",
+              "owner"
+            ],
+            "title": "Role"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/AccessRoute"
+            },
+            "type": "array",
+            "title": "Routes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vault_id",
+          "kind",
+          "role",
+          "routes"
+        ],
+        "title": "AccessOut",
+        "description": "What someone can open. The vault's name is encrypted: apps show it if they can open the vault too."
+      },
+      "AccessRoute": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "editor",
+              "admin",
+              "owner"
+            ],
+            "title": "Role"
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Id"
+          },
+          "team_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "title": "AccessRoute"
+      },
       "AccountKeys": {
         "properties": {
           "user_id": {
@@ -2793,6 +3555,13 @@
                 "type": "null"
               }
             ]
+          },
+          "key_epoch": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Key Epoch",
+            "default": 1
           }
         },
         "additionalProperties": false,
@@ -2999,6 +3768,59 @@
         ],
         "title": "CreateOrgRequest",
         "description": "The founder's app makes the organisation's id, its recovery key and the first two log entries (create, then\nrecovery), wraps the recovery key's seed for the founder, and seals it for the printed kit."
+      },
+      "CreateTeamRequest": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "default": false
+          },
+          "public": {
+            "type": "string",
+            "maxLength": 8192,
+            "pattern": "^[A-Za-z0-9_-]*$",
+            "title": "Public"
+          },
+          "recovery": {
+            "$ref": "#/components/schemas/RecoveryWrap"
+          },
+          "log": {
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            },
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Log"
+          },
+          "wrapped": {
+            "$ref": "#/components/schemas/WrappedKey"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "public",
+          "recovery",
+          "log",
+          "wrapped"
+        ],
+        "title": "CreateTeamRequest",
+        "description": "A team and its first manager, usually whoever makes it: the `team` entry (its key), then the `team-member` one.\n`wrapped` is the team key's seed for that manager."
       },
       "CreateVaultRequest": {
         "properties": {
@@ -3605,6 +4427,14 @@
             },
             "type": "array",
             "title": "Invites"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/VaultTeamOut"
+            },
+            "type": "array",
+            "title": "Teams",
+            "default": []
           }
         },
         "type": "object",
@@ -3730,6 +4560,48 @@
         ],
         "title": "MyOrgInviteOut",
         "description": "An invitation to the caller. `log_hash` is the hash of the organisation's first log entry, which apps pin."
+      },
+      "MyTeam": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "member",
+              "manager"
+            ],
+            "title": "Role"
+          },
+          "epoch": {
+            "type": "integer",
+            "title": "Epoch"
+          },
+          "keys": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Keys"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role",
+          "epoch",
+          "keys"
+        ],
+        "title": "MyTeam",
+        "description": "A team the caller is in, with its key's seed wrapped for them, by version."
       },
       "NewAttachmentRequest": {
         "properties": {
@@ -4091,6 +4963,14 @@
             "type": "integer",
             "title": "Waiting",
             "default": 0
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/MyTeam"
+            },
+            "type": "array",
+            "title": "Teams",
+            "default": []
           }
         },
         "type": "object",
@@ -4113,6 +4993,11 @@
       },
       "OrgPersonOut": {
         "properties": {
+          "needs_update": {
+            "type": "boolean",
+            "title": "Needs Update",
+            "default": false
+          },
           "user_id": {
             "type": "string",
             "title": "User Id"
@@ -4383,6 +5268,26 @@
         "title": "RecoveryGrant",
         "description": "An organisation vault's key wrapped for the organisation recovery key, and the creator's grant for it."
       },
+      "RecoveryWrap": {
+        "properties": {
+          "wrapped": {
+            "$ref": "#/components/schemas/WrappedKey"
+          },
+          "epoch": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Epoch"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "wrapped",
+          "epoch"
+        ],
+        "title": "RecoveryWrap"
+      },
       "RefreshRequest": {
         "properties": {
           "refresh_token": {
@@ -4464,6 +5369,44 @@
             "type": "object",
             "title": "Vault Keys"
           },
+          "vault_epochs": {
+            "additionalProperties": {
+              "type": "integer",
+              "maximum": 999999999.0,
+              "minimum": 1.0
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "title": "Vault Epochs",
+            "default": {}
+          },
+          "team_keys": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/WrappedKey"
+              },
+              "type": "object"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "title": "Team Keys",
+            "default": {}
+          },
+          "recovery_keys": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WrappedKey"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "title": "Recovery Keys",
+            "default": {}
+          },
           "org_log": {
             "additionalProperties": {
               "$ref": "#/components/schemas/LogEntry"
@@ -4486,6 +5429,234 @@
           "vault_keys"
         ],
         "title": "RotateKeysRequest"
+      },
+      "RotateTeamKeyRequest": {
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/LogEntry"
+          },
+          "public": {
+            "type": "string",
+            "maxLength": 8192,
+            "pattern": "^[A-Za-z0-9_-]*$",
+            "title": "Public"
+          },
+          "recovery": {
+            "$ref": "#/components/schemas/RecoveryWrap"
+          },
+          "members": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RotatedTeamMember"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "maxProperties": 2000,
+            "title": "Members"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entry",
+          "public",
+          "recovery",
+          "members"
+        ],
+        "title": "RotateTeamKeyRequest",
+        "description": "The team's next key: the signed `team` entry, and its seed for the recovery key and every member."
+      },
+      "RotateVaultKeyRequest": {
+        "properties": {
+          "from_epoch": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "From Epoch"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/Envelope"
+          },
+          "members": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RotatedMember"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "maxProperties": 2000,
+            "title": "Members"
+          },
+          "teams": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RotatedTeam"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "maxProperties": 500,
+            "title": "Teams",
+            "default": {}
+          },
+          "recovery_key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecoveryGrant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RotatedItem"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "maxProperties": 20000,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from_epoch",
+          "metadata",
+          "members",
+          "items"
+        ],
+        "title": "RotateVaultKeyRequest",
+        "description": "A new vault key (epoch from_epoch + 1), sealed and wrapped for everything that used the old one: the metadata,\nevery current member, the recovery key (organisation vaults) and every live item. All or nothing."
+      },
+      "RotateVaultKeyResponse": {
+        "properties": {
+          "key_epoch": {
+            "type": "integer",
+            "title": "Key Epoch"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key_epoch",
+          "revision"
+        ],
+        "title": "RotateVaultKeyResponse"
+      },
+      "RotatedItem": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          },
+          "k": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemKeyEnvelope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemV2"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "RotatedItem",
+        "description": "A version 2 item sends only its re-wrapped key `k`; a version 1 item is sealed again as version 2 (`data`)."
+      },
+      "RotatedMember": {
+        "properties": {
+          "wrapped_key": {
+            "$ref": "#/components/schemas/WrappedKey"
+          },
+          "key_version": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Key Version"
+          },
+          "grant_signature": {
+            "$ref": "#/components/schemas/Signature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "wrapped_key",
+          "key_version",
+          "grant_signature"
+        ],
+        "title": "RotatedMember",
+        "description": "The new vault key for one member, and the caller's grant for it. A personal vault's owner signs \"admin\"."
+      },
+      "RotatedTeam": {
+        "properties": {
+          "wrapped_key": {
+            "$ref": "#/components/schemas/WrappedKey"
+          },
+          "team_epoch": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Team Epoch"
+          },
+          "grant_signature": {
+            "$ref": "#/components/schemas/Signature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "wrapped_key",
+          "team_epoch",
+          "grant_signature"
+        ],
+        "title": "RotatedTeam",
+        "description": "The new vault key for a team the vault is shared with."
+      },
+      "RotatedTeamMember": {
+        "properties": {
+          "wrapped": {
+            "$ref": "#/components/schemas/WrappedKey"
+          },
+          "key_version": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Key Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "wrapped",
+          "key_version"
+        ],
+        "title": "RotatedTeamMember"
       },
       "SessionResponse": {
         "properties": {
@@ -4588,6 +5759,48 @@
         "title": "SetupRequest",
         "description": "First use of Pass by a Cloud account: the keys made on the device (protocol.create_account)."
       },
+      "ShareWithTeamRequest": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "editor",
+              "admin"
+            ],
+            "title": "Role"
+          },
+          "wrapped_key": {
+            "$ref": "#/components/schemas/WrappedKey"
+          },
+          "team_epoch": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Team Epoch"
+          },
+          "grant_signature": {
+            "$ref": "#/components/schemas/Signature"
+          },
+          "key_epoch": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Key Epoch"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "wrapped_key",
+          "team_epoch",
+          "grant_signature",
+          "key_epoch"
+        ],
+        "title": "ShareWithTeamRequest",
+        "description": "Shares an organisation vault with a team, or changes the team's role."
+      },
       "Signature": {
         "properties": {
           "v": {
@@ -4664,6 +5877,11 @@
             "type": "array",
             "title": "Items"
           },
+          "personal_key_changes": {
+            "type": "boolean",
+            "title": "Personal Key Changes",
+            "default": false
+          },
           "orgs": {
             "items": {
               "$ref": "#/components/schemas/OrgOut"
@@ -4671,6 +5889,17 @@
             "type": "array",
             "title": "Orgs",
             "default": []
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
           }
         },
         "type": "object",
@@ -4681,6 +5910,190 @@
           "items"
         ],
         "title": "SyncResponse"
+      },
+      "TeamEntryRequest": {
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/LogEntry"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entry"
+        ],
+        "title": "TeamEntryRequest"
+      },
+      "TeamMemberOut": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "member",
+              "manager"
+            ],
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "email",
+          "role"
+        ],
+        "title": "TeamMemberOut"
+      },
+      "TeamMemberRequest": {
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/LogEntry"
+          },
+          "keys": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WrappedKey"
+            },
+            "type": "object",
+            "maxProperties": 100,
+            "title": "Keys",
+            "default": {}
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "entry"
+        ],
+        "title": "TeamMemberRequest",
+        "description": "The signed `team-member` entry: adds someone, changes their role, or removes them (\"none\"). Adding needs every\nversion of the team's key still in use, wrapped for them."
+      },
+      "TeamOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          },
+          "epoch": {
+            "type": "integer",
+            "title": "Epoch"
+          },
+          "public": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Public"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/TeamMemberOut"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "vaults": {
+            "type": "integer",
+            "title": "Vaults"
+          },
+          "recovery": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "is_default",
+          "epoch",
+          "public",
+          "stale",
+          "members",
+          "vaults"
+        ],
+        "title": "TeamOut"
+      },
+      "TeamRoute": {
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "title": "Team Id"
+          },
+          "team_epoch": {
+            "type": "integer",
+            "title": "Team Epoch"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "editor",
+              "admin"
+            ],
+            "title": "Role"
+          },
+          "wrapped_key": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Wrapped Key"
+          },
+          "added_by": {
+            "type": "string",
+            "title": "Added By"
+          },
+          "grant_signature": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Signature"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team_id",
+          "team_epoch",
+          "role",
+          "wrapped_key",
+          "added_by"
+        ],
+        "title": "TeamRoute",
+        "description": "The caller can open the vault through this team: its key wrapped for the team's key."
       },
       "TokenResponse": {
         "properties": {
@@ -4725,6 +6138,13 @@
                 "type": "null"
               }
             ]
+          },
+          "key_epoch": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Key Epoch",
+            "default": 1
           }
         },
         "additionalProperties": false,
@@ -4787,10 +6207,48 @@
         "type": "object",
         "title": "UpdateOrgRequest"
       },
+      "UpdateTeamRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "is_default": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Default"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UpdateTeamRequest"
+      },
       "UpdateVaultRequest": {
         "properties": {
           "metadata": {
             "$ref": "#/components/schemas/Envelope"
+          },
+          "key_epoch": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Key Epoch",
+            "default": 1
           }
         },
         "additionalProperties": false,
@@ -4954,6 +6412,14 @@
             "type": "boolean",
             "title": "Deleted"
           },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/TeamRoute"
+            },
+            "type": "array",
+            "title": "Teams",
+            "default": []
+          },
           "key_epoch": {
             "type": "integer",
             "title": "Key Epoch",
@@ -4987,6 +6453,11 @@
             "title": "Invites Ready",
             "default": 0
           },
+          "needs_new_key": {
+            "type": "boolean",
+            "title": "Needs New Key",
+            "default": false
+          },
           "org_id": {
             "anyOf": [
               {
@@ -5019,7 +6490,59 @@
           "revision",
           "deleted"
         ],
-        "title": "VaultOut"
+        "title": "VaultOut",
+        "description": "`role`, `wrapped_key` and the grant are the caller's own membership. Without one, `wrapped_key` is null and the\nvault opens only through `teams`; apps from before teams skip it. With several routes, the highest role counts."
+      },
+      "VaultTeamOut": {
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "title": "Team Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "editor",
+              "admin"
+            ],
+            "title": "Role"
+          },
+          "team_epoch": {
+            "type": "integer",
+            "title": "Team Epoch"
+          },
+          "added_by": {
+            "type": "string",
+            "title": "Added By"
+          },
+          "grant_signature": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Signature"
+          }
+        },
+        "type": "object",
+        "required": [
+          "team_id",
+          "name",
+          "role",
+          "team_epoch",
+          "added_by"
+        ],
+        "title": "VaultTeamOut",
+        "description": "A team the vault is shared with. Who is in it: GET /orgs/{id}/teams, checked against the log."
       },
       "WrappedKey": {
         "properties": {

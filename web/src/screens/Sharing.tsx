@@ -3,11 +3,11 @@
  * The crypto and calls live in PassStore (lib/store.ts) and lib/sharing.ts.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, BadgeCheck, Info, Mail, ShieldAlert, UserPlus, X } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, Info, KeyRound, Mail, ShieldAlert, UserPlus, Users, X } from 'lucide-react'
 import type { MemberRole, RemoteInvite } from '../lib/api'
 import type { Person } from '../lib/sharing'
 import { useStore } from '../lib/store'
-import type { Members, MemberView, OrgMemberView, VaultInfo } from '../lib/store'
+import type { Members, MemberView, OrgMemberView, TeamView, VaultInfo, VaultTeamView } from '../lib/store'
 import { Button, Confirm, ErrorText, Field, IconButton, Modal, Spinner, Toggle, useToast } from '../ui/kit'
 import { VaultBadge } from '../ui/itemIcons'
 
@@ -179,13 +179,54 @@ function AddPerson({ vault, onDone, onBack }: { vault: VaultInfo; onDone: () => 
   )
 }
 
-export function SharingModal({ vault, onClose }: { vault: VaultInfo; onClose: () => void }) {
+/** An organisation vault can go to a whole team: everyone in it, now and later, can open it. */
+function AddTeam({ vault, present, onDone, onBack }: { vault: VaultInfo; present: string[]; onDone: () => void; onBack: () => void }) {
   const store = useStore()
+  const toast = useToast()
+  const [teams, setTeams] = useState<TeamView[] | null>(null)
+  const [chosen, setChosen] = useState('')
+  const [role, setRole] = useState<MemberRole>('editor')
+  const [working, setWorking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    store.orgTeams(vault.orgId!).then((t) => setTeams(t.filter((x) => !present.includes(x.id)))).catch((e: Error) => setError(e.message))
+  }, [store, vault.orgId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const team = teams?.find((t) => t.id === chosen)
+  const share = async () => {
+    setWorking(true); setError(null)
+    try { await store.shareWithTeam(vault, chosen, role); toast(`Shared with ${team?.name}`); onDone() }
+    catch (e) { setError((e as Error).message); setWorking(false) }
+  }
+  return (
+    <Modal title="Add a Team" onClose={onBack} dismissable={!working} footer={<>
+      <Button variant="secondary" onClick={onBack} disabled={working}>Cancel</Button>
+      <Button onClick={share} working={working} disabled={!team?.verified}>Share</Button>
+    </>}>
+      {teams && !teams.length ? <p className="muted">{present.length ? 'Every team already has this vault.' : 'There are no teams yet. Owners and admins make them in the admin panel.'}</p> : (
+        <Field label="Team" hint={team ? `${team.members.length} ${team.members.length === 1 ? 'person' : 'people'} in it now. People who join later can open the vault too.` : undefined}>
+          <select className="select" value={chosen} disabled={!teams || working} onChange={(e) => setChosen(e.target.value)}>
+            <option value="" disabled>{teams ? 'Choose a team' : 'Loading…'}</option>
+            {teams?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </Field>
+      )}
+      <Field label="Role" hint={ROLES.find((r) => r.role === role)?.hint}><RolePicker value={role} onChange={setRole} disabled={working} /></Field>
+      <ErrorText>{team && !team.verified ? 'This team doesn’t match the organisation’s signed record, so it can’t be shared with.' : error}</ErrorText>
+    </Modal>
+  )
+}
+
+export function SharingModal({ vault: opened, onClose }: { vault: VaultInfo; onClose: () => void }) {
+  const store = useStore()
+  // Its key can change while this is open, so always the current one
+  const current = store.vault(opened.id), vault = current ?? opened
   const toast = useToast()
   const [data, setData] = useState<Members | null>(null)
   const [mine, setMine] = useState<Awaited<ReturnType<typeof store.myGrant>> | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [addingTeam, setAddingTeam] = useState(false)
+  const [removingTeam, setRemovingTeam] = useState<VaultTeamView | null>(null)
   const [confirming, setConfirming] = useState<{ person: Person; role: MemberRole } | null>(null)
   const [removing, setRemoving] = useState<MemberView | null>(null)
   const [removed, setRemoved] = useState<string | null>(null)
@@ -195,16 +236,21 @@ export function SharingModal({ vault, onClose }: { vault: VaultInfo; onClose: ()
 
   const load = useCallback(async () => {
     try { setData(await store.members(vault)); setError(null) } catch (e) { setError((e as Error).message) }
-  }, [store, vault])
+  }, [store, vault.id, vault.epoch]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load() }, [load])
-  useEffect(() => { if (!vault.isOwner) store.myGrant(vault).then(setMine).catch(() => {}) }, [store, vault])
+  useEffect(() => { if (!vault.isOwner) store.myGrant(vault).then(setMine).catch(() => {}) }, [store, vault.id, vault.epoch]) // eslint-disable-line react-hooks/exhaustive-deps
   // Removed from the vault meanwhile (on another device, or by an admin)
-  const current = store.vault(vault.id)
   useEffect(() => { if (!current) onClose() }, [current, onClose])
 
   const changeRole = async (m: MemberView, role: MemberRole) => {
     setBusy(m.userId)
     try { await store.changeRole(vault, m, role); toast(`${m.email} is now “${roleName(role)}”`); await load() }
+    catch (e) { setError((e as Error).message) }
+    setBusy(null)
+  }
+  const changeTeamRole = async (t: VaultTeamView, role: MemberRole) => {
+    setBusy(t.teamId)
+    try { await store.shareWithTeam(vault, t.teamId, role); toast(`${t.name} is now “${roleName(role)}”`); await load() }
     catch (e) { setError((e as Error).message) }
     setBusy(null)
   }
@@ -221,6 +267,12 @@ export function SharingModal({ vault, onClose }: { vault: VaultInfo; onClose: ()
 
   if (adding && vault.orgId) return <AddColleague vault={vault} present={data?.members.map((m) => m.userId) ?? []} onBack={() => setAdding(false)} onDone={() => { setAdding(false); void load() }} />
   if (adding) return <AddPerson vault={vault} onBack={() => setAdding(false)} onDone={() => { setAdding(false); void load() }} />
+  if (addingTeam) return <AddTeam vault={vault} present={data?.teams.map((t) => t.teamId) ?? []} onBack={() => setAddingTeam(false)} onDone={() => { setAddingTeam(false); void load() }} />
+  if (removingTeam) return (
+    <Confirm title={`Remove ${removingTeam.name}?`} danger action="Remove" onClose={() => setRemovingTeam(null)}
+      message={<>Its people lose “{vault.name}” on their next sync, unless it’s shared with them another way. They may have copied passwords they could see, so change the ones that matter.</>}
+      onConfirm={async () => { await store.unshareWithTeam(vault, removingTeam.teamId); setRemoved(removingTeam.name); setRemovingTeam(null); await load() }} />
+  )
   if (confirming) {
     return <ConfirmPerson vault={vault} person={confirming.person} role={confirming.role}
       onRole={(role) => setConfirming({ ...confirming, role })} onBack={() => setConfirming(null)}
@@ -253,7 +305,7 @@ export function SharingModal({ vault, onClose }: { vault: VaultInfo; onClose: ()
         <VaultBadge icon={vault.icon} size={36} selected />
         <span className="grow">
           <span style={{ display: 'block', fontWeight: 600 }}>{vault.name}</span>
-          <span className="muted small">You’re {vault.isOwner ? 'the owner' : `“${roleName(vault.role)}”`}{vault.role === 'viewer' ? '. You can view and copy, not edit.' : ''}</span>
+          <span className="muted small">You’re {vault.isOwner ? 'the owner' : `“${roleName(vault.role)}”`}{!vault.isDirect ? ` through ${vault.through.map((t) => t.name).join(' and ')}` : ''}{vault.role === 'viewer' ? '. You can view and copy, not edit.' : ''}</span>
         </span>
       </div>
 
@@ -271,7 +323,27 @@ export function SharingModal({ vault, onClose }: { vault: VaultInfo; onClose: ()
           <IconButton label="Dismiss" onClick={() => setRemoved(null)}><X size={16} /></IconButton></div>
       ) : null}
 
+      {vault.keyProblem ? (
+        <div className="notice"><KeyRound size={18} /><span><b>This vault still needs a new key.</b> {vault.keyProblem}</span></div>
+      ) : vault.needsNewKey ? (
+        <div className="notice info"><KeyRound size={18} /><span>Someone lost access, so this vault is getting a new key. Keep Pass open for a moment.</span></div>
+      ) : null}
+
       <div className="group">
+        {data?.teams.map((t) => (
+          <div key={t.teamId} className="group-row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
+            <span className="grow" style={{ minWidth: 180 }}>
+              <span style={{ display: 'flex', gap: 6, alignItems: 'center', fontWeight: 600 }}><Users size={15} />{t.name}</span>
+              <GrantLine status={t.grant} by={t.addedByEmail} />
+            </span>
+            <span className="row" style={{ gap: 6 }}>
+              {vault.canShare
+                ? <RolePicker value={t.role} disabled={busy === t.teamId} onChange={(r) => changeTeamRole(t, r)} />
+                : <span className="badge">{roleName(t.role)}</span>}
+              {vault.canShare ? <IconButton label={`Remove ${t.name}`} onClick={() => setRemovingTeam(t)}><X size={16} /></IconButton> : null}
+            </span>
+          </div>
+        ))}
         {!data ? <div className="group-row" style={{ justifyContent: 'center' }}>{error ? null : <Spinner />}</div> : data.members.map((m) => {
           const manageable = vault.canShare && !m.isMe && m.role !== 'owner'
           return (
@@ -293,6 +365,7 @@ export function SharingModal({ vault, onClose }: { vault: VaultInfo; onClose: ()
           )
         })}
         {vault.canShare ? <button className="add-row" onClick={() => setAdding(true)}><span className="plus"><UserPlus size={15} /></span>Add a Person</button> : null}
+        {vault.canShare && vault.orgId ? <button className="add-row" onClick={() => setAddingTeam(true)}><span className="plus"><Users size={15} /></span>Add a Team</button> : null}
       </div>
 
       {vault.canShare && pending.length ? (

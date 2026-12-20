@@ -122,10 +122,13 @@ signed out. Vault data is untouched.
 - **Always verify `public_keys_signature`** (both parts) before wrapping a vault key for someone, and
   offer the fingerprint for comparison.
 - **Rotate keys:** `POST /auth/keys/rotate` with
-  `{public_keys, public_keys_signature, rotation_signature, private_keys, vault_keys: {vault_id: wrapped_key}}`.
+  `{public_keys, public_keys_signature, rotation_signature, private_keys, vault_keys: {vault_id: wrapped_key},
+  vault_epochs, team_keys, recovery_keys, org_log}`.
   - `rotation_signature` is made with the **current** keys over `rotation_message`.
   - `vault_keys` must cover every vault you belong to, or the server returns 409
-    `vault_keys_mismatch`.
+    `vault_keys_mismatch`. `vault_epochs: {vault_id: epoch}` says which key you wrapped, for vaults above epoch 1.
+  - `team_keys: {team_id: {epoch: wrapped}}` must cover every version of every team key you hold, and
+    `recovery_keys: {org_id: wrapped}` the recovery key of every organisation you own.
   - `org_log: {org_id: entry}` must hold a signed `member` entry for every organisation whose log names you, with your
     current role, `key_version` + 1 and your new key hash, signed with your **old** keys. Otherwise 409
     `org_log_mismatch`.
@@ -169,13 +172,14 @@ the signature with `added_by`'s keys and the key you unwrapped. A missing signat
 without one) shows as "not verified", never as an error. Ask before trusting a vault whose signature fails.
 
 **Removing someone** stops the server sending them anything; their apps drop the vault on the next sync. They may have
-copied what they could see, so remind the admin to change those passwords. Changing the vault key arrives with
-business plan B3.
+copied what they could see, so remind the admin to change those passwords. The vault then gets a new key.
 
 **Vault key epochs.** Each vault has a `key_epoch`, 1 until its key is first changed. Writes send the epoch they used
 (`key_epoch`, or `to_key_epoch` when moving). Version 1 items are accepted only at epoch 1, and version 2 items
 (§8.2) only when their `e` matches. Otherwise the answer is 409 `key_changed`: sync, then seal the item again.
-Leaving the field out means epoch 1. Apps read version 2 items from B1, and start writing them in B3.
+Leaving the field out means epoch 1. Sharing, role changes and `PATCH /vaults/{id}` send `key_epoch` too. Apps write
+version 2 items in organisation vaults, and in personal ones once `/sync` says `personal_key_changes` or the key has
+changed.
 
 **409 `version_conflict`:** another device changed the item.
 1. Sync.
@@ -188,6 +192,29 @@ the target vault's key and `aad_item(to_vault_id, to_item_id)`. The old item bec
 the old vault drop it; the new item appears in the target vault at version 1. Its files move with it unchanged:
 each has its own key, kept in the item. If the vaults have different owners, the files count against the new
 owner's quota.
+
+## Changing a vault's key
+
+When someone loses a vault (they were removed, left, or their team lost it), `/sync` shows `needs_new_key` to
+the people who can change its key: an organisation vault's admins, or a personal vault's owner. Personal vaults change
+keys only while the server's `PERSONAL_KEY_CHANGES` setting is on: turn it on once everyone's apps read version 2 items.
+
+`POST /vaults/{id}/rotate-key {from_epoch, metadata, members, teams, recovery_key, items}` → `{key_epoch, revision}`
+- `members: {user_id: {wrapped_key, key_version, grant_signature}}`: every member, wrapped with §8.1 at the new epoch.
+  A personal vault's owner signs `admin` for themselves.
+- `teams: {team_id: {wrapped_key, team_epoch, grant_signature}}`: every team that has the vault.
+- `recovery_key: {wrapped, epoch, grant_signature}`: organisation vaults.
+- `items: {item_id: {version, k}}` for version 2 items (only the item key is wrapped again), or `{version, data}` for
+  version 1 items, sealed again as version 2. Every live item, at its current version.
+
+It's all or nothing, so an app that closes halfway changes nothing and starts again after its next sync. On 409, sync
+and start again: `key_changed` (someone else was first), `vault_changed` (an item, member or team isn't the one you
+had), `recovery_changed`, or `team_key_first` (a team that has the vault needs its own new key before this).
+
+**Before sealing anything with a key above epoch 1**, or with any organisation vault's key, check its grant (§8.3) and
+refuse an epoch below one you already accepted. Otherwise the server could hand out a key it knows.
+
+The old items, still sealed with the old key, are kept for 30 days in case something went wrong, then erased.
 
 ## Attachments
 
@@ -272,9 +299,45 @@ stop and warn. Check that the log names your own current keys.
   single vault are refused.
 - Show them apart from personal vaults, and say who can open them: the organisation's owners can, with the recovery key.
 
+## Teams
+
+A team has its own key pair. A vault's key is wrapped once for the team, and the team's key (an X-Wing seed) once for
+each member and for the recovery key, so adding one person opens all the team's vaults. The log (`protocol.md` §8.4)
+says which key is a team's and who is in it. Check both; the server's lists are only a convenience.
+
+**Who can do what:** owners and admins create, rename and delete teams and choose managers. Managers add and remove plain
+members of their own team. Adding someone needs the team's key: managers have it, and owners reach it with the recovery
+key. Anyone can leave.
+
+| Call | Needs | Notes |
+|---|---|---|
+| `GET /orgs/{id}/teams` | active | `[{id, name, is_default, epoch, public: {epoch: key}, stale, members, vaults, recovery}]`. `recovery` is for owners only |
+| `POST /orgs/{id}/teams {id, name, is_default, public, recovery, log, wrapped}` | admin | `log`: a `team` entry at epoch 1, then yourself as `manager`. `recovery` is `{wrapped, epoch}`; `wrapped` is the seed for you |
+| `PATCH /orgs/{id}/teams/{tid} {name, is_default}` | admin | `is_default`: the app that confirms a new person also adds them to this team |
+| `POST /orgs/{id}/teams/{tid}/remove {entry}` | admin | A `team-remove` entry |
+| `POST /orgs/{id}/teams/{tid}/members/{uid} {entry, keys}` | manager, or yourself to leave | A `team-member` entry: `member`, `manager` or `none`. Only when adding, `keys: {epoch: wrapped}` holds every version in `public`; otherwise 409 `team_keys_mismatch` |
+| `POST /orgs/{id}/teams/{tid}/rotate-key {entry, public, recovery, members}` | manager | A `team` entry at the next epoch; `members: {user_id: {wrapped, key_version}}`, all of them. 409 `team_key_changed`, `team_changed` |
+| `PUT /vaults/{id}/teams/{tid} {role, wrapped_key, team_epoch, grant_signature, key_epoch}` | vault admin | Shares a `shared` vault, or changes the team's role. 409 `team_key_changed` |
+| `DELETE /vaults/{id}/teams/{tid}` | vault admin | 409 `last_admin` as for members |
+| `GET /orgs/{id}/people/{uid}/access` | auditor, or yourself | `[{vault_id, kind, role, routes: [{role, team_id, team_name}]}]`: every vault they can open, and how |
+
+**When someone leaves a team**, the team is `stale` until it gets a new key, and its vaults need one too. After each sync
+an app changes what it can: team keys first, then vault keys. Old versions of a team's key stay until no vault uses them.
+
+**Opening a vault through a team.** `/sync` gives the vault `teams: [{team_id, team_epoch, role, wrapped_key, added_by,
+grant_signature}]`, and `orgs[].teams: [{id, name, role, epoch, keys: {epoch: wrapped}}]`. Unwrap the seed, then the
+vault key. `role` and `wrapped_key` on the vault are your own membership: `wrapped_key` is null when you have none, and
+the highest of all the roles counts. Apps from before teams skip those vaults, and `needs_update` in the people list
+shows who has one.
+
 ## Sync
 
-`GET /sync?since=<revision>` → `{revision, full, vaults: [...], items: [...], orgs: [...]}`
+`GET /sync?since=<revision>&app=3&page=1000` →
+`{revision, full, vaults: [...], items: [...], orgs: [...], personal_key_changes, next}`
+
+- **Pages:** with `page`, at most that many items come at once. While `next` is set, ask again with the same `since`
+  and `cursor=<next>`. Later pages hold only items. Apply everything together, after the last page.
+- **`app`:** what the app can do. `3` means it opens vaults through teams.
 
 - **First run:** `since=0` returns the full state (live vaults and their live items).
 - **After that:** pass the last `revision` you stored. You get only what changed, including

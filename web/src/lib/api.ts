@@ -48,7 +48,10 @@ export interface RemoteVault {
   id: string
   role: 'owner' | 'admin' | 'editor' | 'viewer'
   metadata: Envelope | null
+  /** null when you can open it only through a team. */
   wrapped_key: WrappedKey | null
+  /** Your teams that can open it (business plan B3). The highest role of all your routes counts. */
+  teams?: TeamRoute[]
   revision: number
   deleted: boolean
   /** The vault key's version (protocol §8.1); 1 until it's first changed. */
@@ -61,6 +64,31 @@ export interface RemoteVault {
   /** Organisation vaults (business plan B2): which organisation, and whether it's someone's private work vault. */
   org_id?: string | null
   kind?: 'shared' | 'private' | null
+  /** Someone who could open it no longer may, and you're one of those who can change its key (business plan B3). */
+  needs_new_key?: boolean
+}
+
+export interface TeamRoute { team_id: string; team_epoch: number; role: MemberRole; wrapped_key: WrappedKey; added_by: string; grant_signature: Signature | null }
+/** Versions of a team's key are keyed by number; older ones stay while a vault still uses them. */
+export interface RemoteTeam {
+  id: string; name: string; is_default: boolean; epoch: number; stale: boolean; vaults: number
+  public: Record<string, string>
+  members: { user_id: string; email: string; role: 'member' | 'manager' }[]
+  /** Owners only: each version's seed, wrapped for the recovery key. */
+  recovery: Record<string, { wrapped: WrappedKey; epoch: number }> | null
+}
+export interface MyTeam { id: string; name: string; role: 'member' | 'manager'; epoch: number; keys: Record<string, WrappedKey> }
+export interface RemoteVaultTeam { team_id: string; name: string; role: MemberRole; team_epoch: number; added_by: string; grant_signature: Signature | null }
+export interface PersonAccess { vault_id: string; kind: 'shared' | 'private' | null; role: RemoteVault['role']; routes: { role: RemoteVault['role']; team_id: string | null; team_name: string | null }[] }
+
+/** A new vault key and everything that used the old one, sent in one request (protocol §8.2). */
+export interface RotateVaultKeyBody {
+  from_epoch: number
+  metadata: Envelope
+  members: Record<string, { wrapped_key: WrappedKey; key_version: number; grant_signature: Signature }>
+  teams?: Record<string, { wrapped_key: WrappedKey; team_epoch: number; grant_signature: Signature }>
+  recovery_key: OrgVaultFields['recovery_key'] | null
+  items: Record<string, { version: number; k?: ItemV2['k']; data?: ItemV2 }>
 }
 
 // Organisations (api.md "Organisations")
@@ -80,10 +108,14 @@ export interface RemoteOrg {
   recovery_wrapped: WrappedKey | null
   frozen: boolean
   waiting: number
+  /** The teams you're in. */
+  teams?: MyTeam[]
 }
 export interface OrgPerson {
   user_id: string; email: string; role: OrgRole; status: 'waiting' | 'active' | 'suspended'; key_version: number
   invited_by: string | null; joined_at: string; confirmed_at: string | null; suspended_at: string | null
+  /** Signed in with an app from before teams, which doesn't show vaults shared with a team. */
+  needs_update?: boolean
 }
 export interface OrgInvite {
   id: string; email: string; role: OrgRole; invited_by: string; created_at: string; sent_at: string; expires_at: string; has_pass: boolean
@@ -119,7 +151,11 @@ export interface RemoteItem {
   updated_at: string
 }
 
-export interface SyncResult { revision: number; full: boolean; vaults: RemoteVault[]; items: RemoteItem[]; orgs?: RemoteOrg[] }
+export interface SyncResult { revision: number; full: boolean; vaults: RemoteVault[]; items: RemoteItem[]; orgs?: RemoteOrg[]
+  /** Whether personal vaults may use version 2 items and key changes yet. */
+  personal_key_changes?: boolean
+  next?: string | null
+}
 export interface StorageUsage { used: number; limit: number; max_file_size: number }
 export interface DeviceSession { id: string; device_name: string | null; created_at: string; last_used_at?: string; current: boolean }
 
@@ -146,6 +182,9 @@ async function parse(res: Response): Promise<unknown> {
   }
   return body
 }
+
+/** Left out at 1, the server's default, so servers from before key changes still accept it. */
+const epoch = (keyEpoch: number) => (keyEpoch > 1 ? { key_epoch: keyEpoch } : {})
 
 async function request(base: string, method: string, path: string, body?: unknown, token?: string) {
   let res: Response
@@ -280,10 +319,21 @@ export class PassClient {
     this.call('POST', '/auth/second-password/reset', { ...body, unlock_mode: 'second_password' })
   deleteAccount = (authKey: string) => this.call('DELETE', '/auth/account', { auth_key: authKey })
 
-  sync = (since: number) => this.call<SyncResult>('GET', `/sync?since=${since}`)
+  /** Everything since `since`, a page at a time: a large vault never has to fit in one answer. app=3: opens team vaults. */
+  sync = async (since: number): Promise<SyncResult> => {
+    const first = await this.call<SyncResult>('GET', `/sync?since=${since}&page=1000&app=3`)
+    for (let next = first.next; next;) {
+      const more = await this.call<SyncResult>('GET', `/sync?since=${since}&page=1000&app=3&cursor=${encodeURIComponent(next)}`)
+      first.items.push(...more.items)
+      next = more.next
+    }
+    return first
+  }
   createVault = (id: string, metadata: Envelope, wrapped: WrappedKey, org?: OrgVaultFields) =>
     this.call<RemoteVault>('POST', '/vaults', { id, metadata, wrapped_key: wrapped, ...org })
-  updateVault = (id: string, metadata: Envelope) => this.call<RemoteVault>('PATCH', `/vaults/${id}`, { metadata })
+  updateVault = (id: string, metadata: Envelope, keyEpoch = 1) => this.call<RemoteVault>('PATCH', `/vaults/${id}`, { metadata, ...epoch(keyEpoch) })
+  rotateVaultKey = (id: string, body: RotateVaultKeyBody) =>
+    this.call<{ key_epoch: number; revision: number }>('POST', `/vaults/${id}/rotate-key`, body)
   deleteVault = (id: string) => this.call('DELETE', `/vaults/${id}`)
   putItem = (vault: string, item: string, data: Envelope | ItemV2, expectedVersion: number, keyEpoch = 1) =>
     this.call<RemoteItem>('PUT', `/vaults/${vault}/items/${item}`, { data, expected_version: expectedVersion, key_epoch: keyEpoch })
@@ -296,11 +346,11 @@ export class PassClient {
   // Sharing (api.md "Sharing")
   lookup = (email: string) => this.call<UserKeys>('POST', '/users/lookup', { email })
   userKeys = (userId: string) => this.call<UserKeys>('GET', `/auth/keys/${userId}`)
-  members = (vault: string) => this.call<{ members: RemoteMember[]; invites: RemoteInvite[] }>('GET', `/vaults/${vault}/members`)
-  addMember = (vault: string, body: { user_id: string; role: MemberRole; wrapped_key: WrappedKey; grant_signature: Signature }) =>
-    this.call('POST', `/vaults/${vault}/members`, body)
-  updateMember = (vault: string, userId: string, role: MemberRole, grantSignature: Signature) =>
-    this.call('PATCH', `/vaults/${vault}/members/${userId}`, { role, grant_signature: grantSignature })
+  members = (vault: string) => this.call<{ members: RemoteMember[]; invites: RemoteInvite[]; teams?: RemoteVaultTeam[] }>('GET', `/vaults/${vault}/members`)
+  addMember = (vault: string, body: { user_id: string; role: MemberRole; wrapped_key: WrappedKey; grant_signature: Signature }, keyEpoch = 1) =>
+    this.call('POST', `/vaults/${vault}/members`, { ...body, ...epoch(keyEpoch) })
+  updateMember = (vault: string, userId: string, role: MemberRole, grantSignature: Signature, keyEpoch = 1) =>
+    this.call('PATCH', `/vaults/${vault}/members/${userId}`, { role, grant_signature: grantSignature, ...epoch(keyEpoch) })
   removeMember = (vault: string, userId: string) => this.call('DELETE', `/vaults/${vault}/members/${userId}`)
   invite = (vault: string, email: string, role: MemberRole) => this.call<RemoteInvite>('POST', `/vaults/${vault}/invites`, { email, role })
   cancelInvite = (vault: string, id: string) => this.call('DELETE', `/vaults/${vault}/invites/${id}`)
@@ -312,6 +362,19 @@ export class PassClient {
     this.call<RemoteOrg>('PATCH', `/orgs/${org}`, body)
   orgLog = (org: string, after: number) =>
     this.call<{ entries: LogEntry[]; keys: Record<string, KeysJSON> }>('GET', `/orgs/${org}/log?after=${after}`)
+  orgTeams = (org: string) => this.call<RemoteTeam[]>('GET', `/orgs/${org}/teams`)
+  createTeam = (org: string, body: { id: string; name: string; is_default: boolean; public: string; recovery: { wrapped: WrappedKey; epoch: number }; log: LogEntry[]; wrapped: WrappedKey }) =>
+    this.call('POST', `/orgs/${org}/teams`, body)
+  updateTeam = (org: string, team: string, body: { name?: string; is_default?: boolean }) => this.call('PATCH', `/orgs/${org}/teams/${team}`, body)
+  removeTeam = (org: string, team: string, entry: LogEntry) => this.call('POST', `/orgs/${org}/teams/${team}/remove`, { entry })
+  changeTeamMember = (org: string, team: string, userId: string, body: { entry: LogEntry; keys: Record<string, WrappedKey> }) =>
+    this.call('POST', `/orgs/${org}/teams/${team}/members/${userId}`, body)
+  rotateTeamKey = (org: string, team: string, body: { entry: LogEntry; public: string; recovery: { wrapped: WrappedKey; epoch: number }; members: Record<string, { wrapped: WrappedKey; key_version: number }> }) =>
+    this.call('POST', `/orgs/${org}/teams/${team}/rotate-key`, body)
+  shareWithTeam = (vault: string, team: string, body: { role: MemberRole; wrapped_key: WrappedKey; team_epoch: number; grant_signature: Signature; key_epoch: number }) =>
+    this.call('PUT', `/vaults/${vault}/teams/${team}`, body)
+  unshareWithTeam = (vault: string, team: string) => this.call('DELETE', `/vaults/${vault}/teams/${team}`)
+  personAccess = (org: string, userId: string) => this.call<PersonAccess[]>('GET', `/orgs/${org}/people/${userId}/access`)
   orgPeople = (org: string) => this.call<OrgPerson[]>('GET', `/orgs/${org}/people`)
   orgDashboard = (org: string) => this.call<OrgDashboard>('GET', `/orgs/${org}/dashboard`)
   orgInvites = (org: string) => this.call<OrgInvite[]>('GET', `/orgs/${org}/invites`)
