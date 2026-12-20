@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowLeft, Braces, Download, ExternalLink, Eye, EyeOff, FileText, FolderInput, Image, KeyRound, Paperclip, Pencil, Star, Trash2, X } from 'lucide-react'
 import {
@@ -15,6 +15,9 @@ import { MoveItemModal } from './Vaults'
 import { bankNamed, networkNamed, promotingLegacyCardType } from '../lib/cards'
 import { BankLogo, NetworkLogo } from '../ui/itemIcons'
 import { variablesOf, writeDotEnv, writeReference } from '../lib/env'
+
+/** Tells a work vault's organisation that a secret of this item was shown or copied (lib/activity.ts). */
+const Report = createContext<(what: 'item.viewed' | 'item.copied') => void>(() => {})
 
 export function ItemDetail({ item, onBack, onEdit, onMoved }: { item: Item; onBack: () => void; onEdit: () => void; onMoved: (i: Item) => void }) {
   const store = useStore()
@@ -45,7 +48,7 @@ export function ItemDetail({ item, onBack, onEdit, onMoved }: { item: Item; onBa
         {canEdit ? <IconButton label="Delete" onClick={() => setDeleting(true)}><Trash2 size={16} strokeWidth={1.75} /></IconButton> : null}
         {canEdit ? <button className="btn btn-secondary btn-sm" onClick={onEdit} style={{ marginLeft: 4 }}><Pencil size={14} />Edit</button> : null}
       </div>
-      <article className="detail">
+      <Report value={(what) => store.report(what, item)}><article className="detail">
         <header className="detail-hero">
           <ItemIcon payload={p} size={44} />
           <div className="grow">
@@ -91,7 +94,7 @@ export function ItemDetail({ item, onBack, onEdit, onMoved }: { item: Item; onBa
             Last updated {new Date(item.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
           </p>
         </div>
-      </article>
+      </article></Report>
       {moving ? <MoveItemModal item={item} onClose={() => setMoving(false)} onMoved={(m) => { setMoving(false); onMoved(m); toast(`Moved to ${store.vault(m.vaultId)?.name}`) }} /> : null}
       {deleting ? (
         <Confirm title={`Delete ${displayTitle(p)}?`} danger action="Delete"
@@ -149,10 +152,11 @@ function ValueRow({ label, kind, value, cardNumber, display: displayOverride, ti
   mono?: boolean; after?: ReactNode; leading?: ReactNode
 }) {
   const [shown, setShown] = useState(false)
-  const copy = useCopy()
+  const copy = useCopy(), report = useContext(Report)
   if (kind === 'totp') return <TotpRow label={label} value={value} />
   const secret = isSecret(kind)
   const display = secret && !shown ? '•'.repeat(Math.min(14, Math.max(8, value.length))) : cardNumber ? groupCardNumber(value) : (displayOverride ?? value)
+  const copied = secret ? () => report('item.copied') : undefined
   const mono = secret && shown || kind === 'number' || (!!monoAlways && (!secret || shown))
   let extra: ReactNode = null
   if (kind === 'url') {
@@ -164,16 +168,16 @@ function ValueRow({ label, kind, value, cardNumber, display: displayOverride, ti
       {leading}
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="k">{label}</div>
-        <div className={`v copyable ${mono ? 'mono' : ''}`} onClick={() => copy(value, `${label} copied`)} title={title ?? 'Click to copy'}>
+        <div className={`v copyable ${mono ? 'mono' : ''}`} onClick={() => { void copy(value, `${label} copied`); copied?.() }} title={title ?? 'Click to copy'}>
           {kind === 'email' ? <span>{value}</span> : display}
         </div>
       </div>
       <div className="actions">
         {more ? <button type="button" className="more-count" onClick={onMore}>+{more}</button> : null}
-        {secret ? <IconButton label={shown ? 'Hide' : 'Reveal'} onClick={() => setShown(!shown)}>{shown ? <EyeOff size={15} strokeWidth={1.75} /> : <Eye size={15} strokeWidth={1.75} />}</IconButton> : null}
+        {secret ? <IconButton label={shown ? 'Hide' : 'Reveal'} onClick={() => { if (!shown) report('item.viewed'); setShown(!shown) }}>{shown ? <EyeOff size={15} strokeWidth={1.75} /> : <Eye size={15} strokeWidth={1.75} />}</IconButton> : null}
         {extra}
         {after}
-        <CopyButton value={value} what={`${label} copied`} />
+        <CopyButton value={value} what={`${label} copied`} onCopy={copied} />
       </div>
     </div>
   )
@@ -186,7 +190,7 @@ function TotpRow({ label, value }: { label: string; value: string }) {
     const t = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(t)
   }, [])
-  const copy = useCopy()
+  const copy = useCopy(), report = useContext(Report)
   if (!totp) return <ValueRow label={label} kind="text" value={value} />
   const code = totpCode(totp, now)
   const left = totpRemaining(totp, now)
@@ -197,7 +201,7 @@ function TotpRow({ label, value }: { label: string; value: string }) {
       <div className="grow">
         <div className="k">{label}</div>
         <div className="totp">
-          <span className="code copyable" style={{ cursor: 'pointer', color }} onClick={() => copy(code, 'Code copied')}>{formatCode(code)}</span>
+          <span className="code copyable" style={{ cursor: 'pointer', color }} onClick={() => { void copy(code, 'Code copied'); report('item.copied') }}>{formatCode(code)}</span>
           <svg className="ring" width="28" height="28" viewBox="0 0 28 28" aria-label={`${left} seconds left`}>
             <circle cx="14" cy="14" r={r} fill="none" stroke="var(--strong)" strokeWidth="3" />
             <circle cx="14" cy="14" r={r} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round"
@@ -206,7 +210,7 @@ function TotpRow({ label, value }: { label: string; value: string }) {
           </svg>
         </div>
       </div>
-      <div className="actions"><CopyButton value={code} what="Code copied" /></div>
+      <div className="actions"><CopyButton value={code} what="Code copied" onCopy={() => report('item.copied')} /></div>
     </div>
   )
 }

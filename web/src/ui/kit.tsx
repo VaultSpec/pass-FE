@@ -120,13 +120,13 @@ export function Modal({ title, onClose, children, footer, wide, dismissable = tr
   )
 }
 
-export function Confirm({ title, message, action, danger, onConfirm, onClose }:
-  { title: string; message: ReactNode; action: string; danger?: boolean; onConfirm: () => Promise<void> | void; onClose: () => void }) {
+export function Confirm({ title, message, action, keep = 'Cancel', danger, onConfirm, onClose }:
+  { title: string; message: ReactNode; action: string; keep?: string; danger?: boolean; onConfirm: () => Promise<void> | void; onClose: () => void }) {
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   return (
     <Modal title={title} onClose={onClose} footer={<>
-      <Button variant="secondary" onClick={onClose} disabled={working}>Cancel</Button>
+      <Button variant="secondary" onClick={onClose} disabled={working}>{keep}</Button>
       <Button variant={danger ? 'danger' : 'primary'} working={working} onClick={async () => {
         setWorking(true); setError(null)
         try { await onConfirm(); onClose() } catch (e) { setError((e as Error).message); setWorking(false) }
@@ -186,9 +186,9 @@ export function useCopy() {
   }, [toast])
 }
 
-export function CopyButton({ value, what }: { value: string; what?: string }) {
+export function CopyButton({ value, what, onCopy }: { value: string; what?: string; onCopy?: () => void }) {
   const copy = useCopy()
-  return <IconButton label="Copy" onClick={() => copy(value, what)}><Copy size={17} /></IconButton>
+  return <IconButton label="Copy" onClick={() => { void copy(value, what); onCopy?.() }}><Copy size={17} /></IconButton>
 }
 
 // ─── Popover menu ────────────────────────────────────────────────────────────

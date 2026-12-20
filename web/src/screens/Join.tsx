@@ -1,9 +1,11 @@
 /** Invitations to organisations (business plan B2): from the emailed link, or waiting in the app. */
 import { useState } from 'react'
-import { Building2, EyeOff, Info, KeyRound, ShieldCheck } from 'lucide-react'
+import { Building2, EyeOff, History, Info, KeyRound, ShieldCheck } from 'lucide-react'
 import type { MyOrgInvite } from '../lib/api'
 import { orgRoleLabel } from '../lib/orgs'
 import { withheldText } from '../lib/recovery'
+import { isReadOnly } from '../lib/billing'
+import { seesBilling } from '../lib/orgs'
 import { navigate } from './Home'
 import { useStore } from '../lib/store'
 import { Button, Confirm, ErrorText, Modal, Spinner } from '../ui/kit'
@@ -67,6 +69,7 @@ export function JoinModal({ link, onClose }: { link: InviteLink; onClose: () => 
         <div className="group-row"><span className="ico"><Building2 size={17} /></span><span className="grow">You get a private work vault. Colleagues can’t see it, but {invite.org_name}’s owners can open it with the recovery key, for example if you leave.</span></div>
         <div className="group-row"><span className="ico"><EyeOff size={17} /></span><span className="grow">Your personal vaults stay yours. {invite.org_name} can’t open or see them unless you share them.</span></div>
         <div className="group-row"><span className="ico"><KeyRound size={17} /></span><span className="grow">Its admins can sign you out of VaultSpec Pass on all your devices, for example if one is lost.</span></div>
+        <div className="group-row"><span className="ico"><History size={17} /></span><span className="grow">Its owners, admins and auditors can see when you sign in, and when you open, copy, use or export something from a work vault.</span></div>
       </div>
       <ErrorText>{error}</ErrorText>
     </Modal>
@@ -79,7 +82,8 @@ export function OrgNotices({ onJoin }: { onJoin: (link: InviteLink) => void }) {
   const invite = store.orgInvites[0]
   const waiting = store.orgs.find((o) => o.status === 'waiting'), suspended = store.orgs.find((o) => o.status === 'suspended')
   const problem = store.orgs.find((o) => o.problem), held = store.orgs.find((o) => o.withheld?.length)
-  if (!invite && !waiting && !suspended && !problem && !held) return null
+  const unpaid = store.orgs.find((o) => o.status === 'active' && isReadOnly(o))
+  if (!invite && !waiting && !suspended && !problem && !held && !unpaid) return null
   return (
     <div style={{ padding: '0 12px 8px', display: 'grid', gap: 8 }}>
       {invite ? (
@@ -95,6 +99,8 @@ export function OrgNotices({ onJoin }: { onJoin: (link: InviteLink) => void }) {
         <div className="notice small" role="status" style={{ padding: 12 }}><Info size={16} /><span className="grow">To open {held.name}’s vaults, {withheldText(held.withheld!)}.</span>
           {held.withheld!.some((w) => w !== 'app') ? <Button size="sm" onClick={() => navigate('settings')}>Settings</Button> : null}</div>
       ) : null}
+      {unpaid ? <div className="notice small" role="status" style={{ padding: 12 }}><Info size={16} /><span className="grow">{unpaid.name}’s vaults are read-only until its plan is paid for. You can still open and copy everything.</span>
+        {seesBilling(unpaid.role) ? <Button size="sm" onClick={() => navigate('admin')}>Billing</Button> : null}</div> : null}
       {problem ? <div className="notice small" role="alert" style={{ padding: 12 }}><Info size={16} /><span><b>{problem.name}:</b> {problem.problem}</span></div> : null}
     </div>
   )
