@@ -1,12 +1,24 @@
 import { defineConfig } from 'vitest/config'
+import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // /pass → Pass API, /cloud → VaultSpec Cloud, so the browser talks to one origin in development.
 const PASS = process.env.PASS_API_TARGET ?? 'https://pass-api.vaultspec.in'
 const CLOUD = process.env.CLOUD_API_TARGET ?? 'https://api.vaultspec.in'
 
+/** In development, what Caddy does on pass.vaultspec.me: the app's own paths serve the app. */
+const appPaths: Plugin = {
+  name: 'app-paths',
+  configureServer(server) {
+    server.middlewares.use((req, _, next) => {
+      if (/^\/(admin|join)\/?(\?|$)/.test(req.url ?? '')) req.url = '/app/index.html'
+      next()
+    })
+  },
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), appPaths],
   server: {
     port: 5173,
     proxy: {

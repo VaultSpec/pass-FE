@@ -39,8 +39,9 @@ export function person(found: UserKeys, pins: KeyPins): Person {
   }
 }
 
-export function grant(vaultId: string, epoch: number, recipient: Person, role: MemberRole, signerId: string): Org.Grant {
-  return { orgId: null, vaultId, epoch, kind: 'user', recipientId: recipient.userId, recipientEpoch: recipient.keyVersion, role, signerId }
+export function grant(vaultId: string, epoch: number, recipient: Pick<Person, 'userId' | 'keyVersion'>, role: MemberRole, signerId: string,
+  orgId: string | null = null): Org.Grant {
+  return { orgId, vaultId, epoch, kind: 'user', recipientId: recipient.userId, recipientEpoch: recipient.keyVersion, role, signerId }
 }
 
 export type GrantStatus = 'verified' | 'unverified' | 'failed'

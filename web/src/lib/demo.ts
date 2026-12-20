@@ -11,6 +11,7 @@ const EMAIL = 'demo.user@vaultspec.dev'
 const vault = (id: string, name: string, icon: string, isOwner = true): VaultInfo => ({
   id, name, icon, role: isOwner ? 'owner' : 'editor', key: new Uint8Array(32), epoch: 1, canEdit: true, canRename: isOwner,
   canShare: isOwner, isOwner, addedBy: isOwner ? null : 'demo-owner', invitesReady: 0, wrapped: '',
+  orgId: null, kind: null, canDelete: isOwner, canLeave: !isOwner,
 })
 
 const passkey = (rp: string, name: string) => ({

@@ -7,7 +7,7 @@ import { AlertTriangle, BadgeCheck, Info, Mail, ShieldAlert, UserPlus, X } from 
 import type { MemberRole, RemoteInvite } from '../lib/api'
 import type { Person } from '../lib/sharing'
 import { useStore } from '../lib/store'
-import type { Members, MemberView, VaultInfo } from '../lib/store'
+import type { Members, MemberView, OrgMemberView, VaultInfo } from '../lib/store'
 import { Button, Confirm, ErrorText, Field, IconButton, Modal, Spinner, Toggle, useToast } from '../ui/kit'
 import { VaultBadge } from '../ui/itemIcons'
 
@@ -86,6 +86,44 @@ function ConfirmPerson({ vault, person, role, onRole, onDone, onBack }:
           <Toggle checked={checked} onChange={setChecked} label="I compared fingerprints with them and they match" />
         </div></div>
       ) : null}
+      <ErrorText>{error}</ErrorText>
+    </Modal>
+  )
+}
+
+/** Organisation vaults are shared only inside it, and its signed record already says whose key is whose. */
+function AddColleague({ vault, present, onDone, onBack }: { vault: VaultInfo; present: string[]; onDone: () => void; onBack: () => void }) {
+  const store = useStore()
+  const toast = useToast()
+  const org = store.org(vault.orgId!)
+  const [people, setPeople] = useState<OrgMemberView[] | null>(null)
+  const [chosen, setChosen] = useState('')
+  const [role, setRole] = useState<MemberRole>('editor')
+  const [working, setWorking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    store.orgPeople(vault.orgId!).then((p) => setPeople(p.filter((m) => m.status === 'active' && !m.isMe && !present.includes(m.user_id))))
+      .catch((e: Error) => setError(e.message))
+  }, [store, vault.orgId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const share = async () => {
+    setWorking(true); setError(null)
+    try { const to = await store.orgPersonKeys(chosen); await store.share(vault, to, role); toast(`Shared with ${to.email}`); onDone() }
+    catch (e) { setError((e as Error).message); setWorking(false) }
+  }
+  return (
+    <Modal title="Add a Person" onClose={onBack} dismissable={!working} footer={<>
+      <Button variant="secondary" onClick={onBack} disabled={working}>Cancel</Button>
+      <Button onClick={share} working={working} disabled={!chosen}>Share</Button>
+    </>}>
+      {people && !people.length ? <p className="muted">Everyone at {org?.name} already has this vault. Invite more people in the admin panel.</p> : (
+        <Field label={`Someone at ${org?.name ?? 'your organisation'}`}>
+          <select className="select" value={chosen} disabled={!people || working} onChange={(e) => setChosen(e.target.value)}>
+            <option value="" disabled>{people ? 'Choose a person' : 'Loading…'}</option>
+            {people?.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}
+          </select>
+        </Field>
+      )}
+      <Field label="Role" hint={ROLES.find((r) => r.role === role)?.hint}><RolePicker value={role} onChange={setRole} disabled={working} /></Field>
       <ErrorText>{error}</ErrorText>
     </Modal>
   )
@@ -181,6 +219,7 @@ export function SharingModal({ vault, onClose }: { vault: VaultInfo; onClose: ()
     setBusy(null)
   }
 
+  if (adding && vault.orgId) return <AddColleague vault={vault} present={data?.members.map((m) => m.userId) ?? []} onBack={() => setAdding(false)} onDone={() => { setAdding(false); void load() }} />
   if (adding) return <AddPerson vault={vault} onBack={() => setAdding(false)} onDone={() => { setAdding(false); void load() }} />
   if (confirming) {
     return <ConfirmPerson vault={vault} person={confirming.person} role={confirming.role}
@@ -223,7 +262,7 @@ export function SharingModal({ vault, onClose }: { vault: VaultInfo; onClose: ()
           <ShieldAlert size={18} style={{ color: 'var(--danger)' }} />
           <span><b>The signature on your access doesn’t match.</b> Don’t trust what’s in this vault until you’ve checked with {mine.by?.email ?? 'whoever shared it'}. You can leave it below.</span>
         </div>
-      ) : mine?.by ? (
+      ) : mine?.by && mine.by.userId !== store.account?.user_id ? (
         <div className="notice info"><Info size={18} /><span>Shared with you by {mine.by.email}{mine.status === 'verified' ? ', signed with their key.' : '. Their app didn’t sign it, so it can’t be checked yet.'} Their fingerprint: <code className="mono">{mine.by.fingerprint}</code></span></div>
       ) : null}
 
@@ -275,7 +314,7 @@ export function SharingModal({ vault, onClose }: { vault: VaultInfo; onClose: ()
       ) : null}
 
       <ErrorText>{error}</ErrorText>
-      {!vault.isOwner ? <Button variant="danger" onClick={() => setLeaving(true)} style={{ alignSelf: 'flex-start' }}>Leave Vault</Button> : null}
+      {vault.canLeave ? <Button variant="danger" onClick={() => setLeaving(true)} style={{ alignSelf: 'flex-start' }}>Leave Vault</Button> : null}
     </Modal>
   )
 }

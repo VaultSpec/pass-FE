@@ -11,7 +11,8 @@ import * as V from '../crypto/vsp'
 import * as Org from '../crypto/org'
 import { argon2 } from '../crypto/kdf'
 import { ApiError, cloud, downloadBlob, PassClient, uploadBlob } from './api'
-import type { Account, MemberRole, RemoteInvite, RemoteItem, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
+import type { Account, InviteResult, MemberRole, MyOrgInvite, OrgDashboard, OrgInvite, OrgPerson, RemoteInvite, RemoteOrg, RemoteItem, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
+import * as Orgs from './orgs'
 import { checkGrant, grant, person } from './sharing'
 import type { GrantStatus, KeyPins, Person } from './sharing'
 import type { Attachment, Payload } from './items'
@@ -35,8 +36,23 @@ export interface VaultInfo {
   addedBy: string | null
   /** Invited people who now have Pass and are waiting for you to share the key. */
   invitesReady: number
+  /** The organisation it belongs to; null for personal vaults. */
+  orgId: string | null
+  /** Someone's private work vault, or one shared inside the organisation; null for personal vaults. */
+  kind: 'shared' | 'private' | null
+  canDelete: boolean
+  canLeave: boolean
   /** What the key was unwrapped from: a new wrapped key (a key change, B3) means unwrapping again. */
   wrapped: string
+}
+
+/** An organisation you're in. `problem`: its signed record didn't check out, so nothing that relies on it is allowed. */
+export interface OrgInfo extends RemoteOrg { problem: string | null }
+
+export interface OrgMemberView extends OrgPerson {
+  isMe: boolean
+  /** Their keys are the ones the signed record names; null for people not confirmed yet. */
+  verified: boolean | null
 }
 
 export interface MemberView {
@@ -83,6 +99,10 @@ const GENERATED_KEY = (userId: string) => `vsp.web.generated.${userId}`
 const GENERATED_AAD = 'vsp:web:generated-passwords'
 const PINS_AAD = 'vsp:web:key-pins'
 const PINS_KEY = (userId: string) => `vsp.web.pins.${userId}`
+/** The last state of each organisation's log this device checked, sealed like the key pins. */
+const ORGS_AAD = 'vsp:web:org-logs'
+const ORGS_KEY = (userId: string) => `vsp.web.orgs.${userId}`
+type OrgPins = Record<string, { first?: string; state?: Org.OrgState }>
 const GENERATED_MAX = 50
 const GENERATED_DAYS = 30
 
@@ -175,6 +195,10 @@ export class PassStore {
   account: Account | null = null
   vaults: VaultInfo[] = []
   items: Item[] = []
+  /** Organisations you're in, including while you wait to be confirmed or are suspended. */
+  orgs: OrgInfo[] = []
+  /** Organisations inviting you. */
+  orgInvites: MyOrgInvite[] = []
   /** Newest first. Empty while locked. */
   generated: GeneratedPassword[] = []
   selectedVault: string | null
@@ -481,6 +505,9 @@ export class PassStore {
     this.remoteItems.clear()
     this.remoteVaults.clear()
     this.pins = null
+    this.orgs = []
+    this.orgInvites = []
+    this.orgPins = null
     this.keyCache.clear()
     this.revision = 0
     this.pending = {}
@@ -557,8 +584,22 @@ export class PassStore {
 
   // ─── Sync ──────────────────────────────────────────────────────────────────
 
-  async sync() {
-    if (this.phase.name !== 'unlocked' || this.syncing) return
+  private running: Promise<void> | null = null
+
+  /** Syncs, or waits for the sync already running. */
+  sync(): Promise<void> {
+    this.running ??= this.runSync().finally(() => { this.running = null })
+    return this.running
+  }
+
+  /** After a change: a sync already running may have asked the server before it, so wait and sync again. */
+  private async syncAfterChange() {
+    await this.running
+    await this.sync()
+  }
+
+  private async runSync() {
+    if (this.phase.name !== 'unlocked') return
     this.syncing = true
     this.changed()
     try {
@@ -576,7 +617,11 @@ export class PassStore {
       }
       this.revision = r.revision
       this.syncError = null
+      await this.checkOrgs(r.orgs ?? [])
       await this.rebuild()
+      // Neither may hold up or fail the vault itself
+      this.orgInvites = await this.api.myOrgInvites().catch(() => this.orgInvites)
+      await this.makePrivateVaults()
     } catch (e) {
       this.syncError = (e as Error).message
     } finally {
@@ -595,17 +640,24 @@ export class PassStore {
         // Reuse a key only if it came from the same wrapped key: when a vault's key changes (B3), unwrap again
         const wrapped = `${rv.key_epoch ?? 1}:${rv.wrapped_key!.kem}:${rv.wrapped_key!.c}`
         const cached = known.get(rv.id)
-        const key = cached?.wrapped === wrapped ? cached.key : await V.unwrapVaultKey(priv, rv.wrapped_key!, rv.id, account.user_id)
+        const key = cached?.wrapped === wrapped ? cached.key : rv.org_id
+          ? await Org.unwrapKey(priv.xwing, rv.wrapped_key!, Orgs.vaultBinding(rv.id, rv.key_epoch ?? 1, { userId: account.user_id, keyVersion: account.key_version }))
+          : await V.unwrapVaultKey(priv, rv.wrapped_key!, rv.id, account.user_id)
         const meta = rv.metadata ? await V.decryptJSON<{ name?: string; icon?: string }>(key, rv.metadata, V.AAD.vault(rv.id)) : {}
         const manager = rv.role === 'owner' || rv.role === 'admin'
+        const org = rv.org_id ? this.org(rv.org_id) : null, isPrivate = rv.kind === 'private'
         vaults.push({
           id: rv.id, key, epoch: rv.key_epoch ?? 1, role: rv.role, name: meta.name?.trim() || 'Vault', icon: meta.icon ?? '',
-          canEdit: rv.role !== 'viewer', canRename: manager, canShare: manager, isOwner: rv.role === 'owner',
+          canEdit: rv.role !== 'viewer', canRename: manager, canShare: manager && !isPrivate, isOwner: rv.role === 'owner',
+          orgId: rv.org_id ?? null, kind: rv.kind ?? null, canLeave: rv.role !== 'owner' && !isPrivate,
+          canDelete: rv.org_id ? !isPrivate && manager && !!org && Orgs.isManager(org.role) : rv.role === 'owner',
           addedBy: rv.role === 'owner' ? null : rv.added_by ?? null, invitesReady: manager ? rv.invites_ready ?? 0 : 0, wrapped,
         })
       } catch { /* a vault we can't open is skipped */ }
     }
-    vaults.sort((a, b) => Number(b.isOwner) - Number(a.isOwner) || a.name.localeCompare(b.name))
+    // Personal vaults first, yours before others'; then each organisation's, your private work vault before shared ones
+    const place = (v: VaultInfo) => v.orgId ? `1${this.org(v.orgId)?.name ?? ''}${v.orgId}${v.kind === 'private' ? 0 : 1}` : `0${v.isOwner ? 0 : 1}`
+    vaults.sort((a, b) => place(a).localeCompare(place(b)) || a.name.localeCompare(b.name))
     const byId = new Map(vaults.map((v) => [v.id, v]))
     const previous = new Map(this.items.map((i) => [i.id, i]))
     const items: Item[] = []
@@ -638,15 +690,24 @@ export class PassStore {
 
   // ─── Vaults ────────────────────────────────────────────────────────────────
 
-  async createVault(name: string, icon = 'vault'): Promise<string> {
+  /** A personal vault, or with `orgId` a vault of that organisation (its owners and admins make shared ones). */
+  async createVault(name: string, icon = 'vault', orgId: string | null = null, kind: 'shared' | 'private' = 'shared'): Promise<string> {
     const priv = this.privateKeys, account = this.account
     if (!priv || !account) throw new Failure('Unlock first.')
     const id = V.uuid()
     const key = V.random(32)
     const metadata = await V.encryptJSON(key, { name: name.trim() || 'Vault', icon }, V.AAD.vault(id))
-    const wrapped = await V.wrapVaultKey(V.unb64(account.public_keys.xwing), key, id, account.user_id)
-    const rv = await this.api.createVault(id, metadata, wrapped)
-    this.remoteVaults.set(id, { ...rv, metadata, wrapped_key: wrapped, role: 'owner', deleted: false, key_epoch: 1 })
+    if (orgId) {
+      const { org, state } = this.checkedOrg(orgId)
+      const { wrapped, fields } = await Orgs.orgVaultKeys(org, state, this.me(), id, key, kind)
+      const rv = await this.api.createVault(id, metadata, wrapped, fields)
+      this.remoteVaults.set(id, { ...rv, metadata, wrapped_key: wrapped, role: 'admin', deleted: false, key_epoch: 1,
+        org_id: orgId, kind, added_by: account.user_id, grant_signature: fields.grant_signature })
+    } else {
+      const wrapped = await V.wrapVaultKey(V.unb64(account.public_keys.xwing), key, id, account.user_id)
+      const rv = await this.api.createVault(id, metadata, wrapped)
+      this.remoteVaults.set(id, { ...rv, metadata, wrapped_key: wrapped, role: 'owner', deleted: false, key_epoch: 1 })
+    }
     await this.rebuild()
     this.changed()
     return id
@@ -662,7 +723,7 @@ export class PassStore {
   }
 
   async deleteVault(vault: VaultInfo) {
-    if (this.vaults.filter((v) => v.isOwner && v.id !== vault.id).length === 0) {
+    if (vault.isOwner && this.vaults.filter((v) => v.isOwner && v.id !== vault.id).length === 0) {
       throw new Failure('Keep at least one vault of your own. Create another before deleting this one.')
     }
     await this.api.deleteVault(vault.id)
@@ -731,7 +792,7 @@ export class PassStore {
       if (m.role !== 'owner') {
         const signer = await this.keysOf(m.added_by).catch(() => null)
         status = !signer || !found ? 'unverified' : checkGrant(m.grant_signature, signer.keys, vault.key,
-          { orgId: null, vaultId: vault.id, epoch: vault.epoch, kind: 'user', recipientId: m.user_id, role: m.role, signerId: m.added_by },
+          { orgId: vault.orgId, vaultId: vault.id, epoch: vault.epoch, kind: 'user', recipientId: m.user_id, role: m.role, signerId: m.added_by },
           found.keyVersion)
       }
       return {
@@ -750,9 +811,13 @@ export class PassStore {
     const priv = this.privateKeys, account = this.account
     if (!priv || !account) throw new Failure('Unlock first.')
     if (!vault.canShare) throw new Failure('Only the vault’s owner and admins can share it.')
-    if (to.keyStatus === 'changed' && !keyChecked) throw new Failure('Their key changed. Compare fingerprints before sharing.')
-    const wrapped = await V.wrapVaultKey(to.keys.xwing, vault.key, vault.id, to.userId)
-    const signature = V.sign(priv, Org.grantMessage(grant(vault.id, vault.epoch, to, role, account.user_id), vault.key))
+    // Inside an organisation the signed record says which keys are theirs; outside, this device's memory does
+    if (vault.orgId) this.checkInLog(vault.orgId, to)
+    else if (to.keyStatus === 'changed' && !keyChecked) throw new Failure('Their key changed. Compare fingerprints before sharing.')
+    const wrapped = vault.orgId
+      ? await Org.wrapKey(to.keys.xwing, vault.key, Orgs.vaultBinding(vault.id, vault.epoch, to))
+      : await V.wrapVaultKey(to.keys.xwing, vault.key, vault.id, to.userId)
+    const signature = V.sign(priv, Org.grantMessage(grant(vault.id, vault.epoch, to, role, account.user_id, vault.orgId), vault.key))
     try {
       await this.api.addMember(vault.id, { user_id: to.userId, role, wrapped_key: wrapped, grant_signature: signature })
     } catch (e) {
@@ -767,7 +832,7 @@ export class PassStore {
     const priv = this.privateKeys, account = this.account
     if (!priv || !account) throw new Failure('Unlock first.')
     const to = member.person ?? await this.keysOf(member.userId)
-    const signature = V.sign(priv, Org.grantMessage(grant(vault.id, vault.epoch, to, role, account.user_id), vault.key))
+    const signature = V.sign(priv, Org.grantMessage(grant(vault.id, vault.epoch, to, role, account.user_id, vault.orgId), vault.key))
     await this.api.updateMember(vault.id, member.userId, role, signature)
     await this.sync()
   }
@@ -781,6 +846,7 @@ export class PassStore {
   /** Leaves a vault someone shared with you. It's deleted from this device at once. */
   async leave(vault: VaultInfo) {
     if (vault.isOwner) throw new Failure('You own this vault. Delete it instead.')
+    if (!vault.canLeave) throw new Failure('Your private work vault stays with you while you’re in the organisation.')
     await this.api.removeMember(vault.id, this.account!.user_id)
     this.remoteVaults.delete(vault.id)
     for (const [id, it] of this.remoteItems) if (it.vault_id === vault.id) this.remoteItems.delete(id)
@@ -815,13 +881,226 @@ export class PassStore {
     return {
       by,
       status: checkGrant(rv.grant_signature, by.keys, vault.key,
-        { orgId: null, vaultId: vault.id, epoch: vault.epoch, kind: 'user', recipientId: this.account!.user_id, role: vault.role, signerId: rv.added_by },
+        { orgId: vault.orgId, vaultId: vault.id, epoch: vault.epoch, kind: 'user', recipientId: this.account!.user_id, role: vault.role, signerId: rv.added_by },
         this.account!.key_version),
     }
   }
 
   /** You compared fingerprints with them and they match: remember this key. */
   async trust(p: Person) { await this.pin(p) }
+
+  // ─── Organisations (api.md "Organisations", protocol §8.4) ─────────────────
+
+  private orgPins: OrgPins | null = null
+
+  org(id: string) { return this.orgs.find((o) => o.id === id) }
+
+  private me(): Orgs.Me {
+    const priv = this.privateKeys, account = this.account
+    if (!priv || !account) throw new Failure('Unlock first.')
+    return { userId: account.user_id, keyVersion: account.key_version, priv, pub: V.publicKeysOf(priv) }
+  }
+
+  private async loadOrgPins(): Promise<OrgPins> {
+    if (this.orgPins) return this.orgPins
+    const raw = this.account ? this.host.local?.getItem(ORGS_KEY(this.account.user_id)) : null
+    try {
+      this.orgPins = raw ? await V.decryptJSON<OrgPins>(V.hkdf(this.accountKey!, ORGS_AAD), JSON.parse(raw), ORGS_AAD) : {}
+    } catch { this.orgPins = {} }
+    return this.orgPins
+  }
+
+  private async pinOrg(orgId: string, pin: OrgPins[string]) {
+    const pins = await this.loadOrgPins(), account = this.account
+    if (!this.accountKey || !account) return
+    pins[orgId] = { ...pins[orgId], ...pin }
+    const sealed = await V.encryptJSON(V.hkdf(this.accountKey, ORGS_AAD), pins, ORGS_AAD)
+    try { this.host.local?.setItem(ORGS_KEY(account.user_id), JSON.stringify(sealed)) } catch { /* storage blocked */ }
+  }
+
+  /** Checks each organisation's signed record up to where the server says it ends. Never throws: problems are shown. */
+  private async checkOrgs(remote: RemoteOrg[]) {
+    this.orgs = await Promise.all(remote.filter((o) => o.status !== 'removed').map(async (o): Promise<OrgInfo> => {
+      if (o.status !== 'active') return { ...o, problem: null }
+      try {
+        await this.advanceOrg(o)
+        return { ...o, problem: null }
+      } catch (e) {
+        // Offline or a server error isn't evidence of anything; a record that fails its checks is
+        if (e instanceof ApiError) return { ...o, problem: 'Its signed record couldn’t be checked. Sync to try again.' }
+        return { ...o, problem: e instanceof Org.OrgLogError && e.code === 'unsupported'
+          ? 'Update VaultSpec Pass to use this organisation.'
+          : 'Its signed record doesn’t check out. Don’t use it until you’ve asked an owner and VaultSpec support.' }
+      }
+    }))
+  }
+
+  private async advanceOrg(o: RemoteOrg): Promise<Org.OrgState> {
+    const pin = (await this.loadOrgPins())[o.id] ?? {}
+    let state = pin.state ?? null
+    if (state) Orgs.checkHead(state, o)
+    if (!state || o.log_seq > state.seq) {
+      state = Orgs.advanceLog(state, await this.api.orgLog(o.id, state?.seq ?? 0), o.id, pin.first)
+      const mine = state.members[this.account!.user_id]
+      if (mine && mine.key_hash !== Org.keyHash(this.me().pub)) throw new Orgs.LogProblem('It names other keys as yours.')
+      // It may have grown since the sync answered, but never be shorter than that answer said
+      if (state.seq < o.log_seq || (state.seq === o.log_seq && state.head !== o.log_head)) throw new Orgs.LogProblem('Part of it is missing.')
+      await this.pinOrg(o.id, { state })
+    }
+    return state
+  }
+
+  /** An organisation and its checked record, or a reason it can't be used. */
+  private checkedOrg(orgId: string): { org: OrgInfo; state: Org.OrgState } {
+    const org = this.org(orgId), state = this.orgPins?.[orgId]?.state
+    if (!org || org.status !== 'active') throw new Failure('You don’t have access to this organisation.')
+    if (org.problem || !state) throw new Failure(org.problem ?? 'Its signed record hasn’t been checked yet. Sync and try again.')
+    return { org, state }
+  }
+
+  private checkInLog(orgId: string, p: Person) {
+    const entry = this.checkedOrg(orgId).state.members[p.userId]
+    if (!entry) throw new Failure(`${p.email} isn’t confirmed in the organisation yet.`)
+    if (entry.key_hash !== p.keyHash) throw new Failure(`${p.email}’s key isn’t the one the organisation confirmed. Don’t share with them until an admin has checked.`)
+  }
+
+  /** Every active member gets a private work vault; whichever of their devices syncs first makes it. */
+  private async makePrivateVaults() {
+    for (const o of this.orgs) {
+      if (o.status !== 'active' || o.frozen || o.problem) continue
+      if ([...this.remoteVaults.values()].some((v) => v.org_id === o.id && v.kind === 'private')) continue
+      try { await this.createVault('Private', 'work', o.id, 'private') } catch { /* another device made it; the next sync brings it */ }
+    }
+  }
+
+  prepareOrg() { return Orgs.prepareOrg() }
+
+  /** Creates the organisation whose recovery kit the owner just saved. */
+  async createOrg(prepared: Orgs.NewOrg, name: string, logo: string | null) {
+    const { state, body } = await Orgs.createOrgBody(prepared, this.me(), name, logo)
+    await this.api.createOrg(body)
+    await this.pinOrg(prepared.id, { state })
+    await this.syncAfterChange()
+  }
+
+  async updateOrg(orgId: string, change: { name?: string; logo?: string | null; domains?: string[] }) {
+    const { logo, ...rest } = change
+    await this.api.updateOrg(orgId, { ...rest, ...(logo === null ? { remove_logo: true } : logo ? { logo } : {}) })
+    await this.syncAfterChange()
+  }
+
+  /** `firstHash`: from the emailed link. It must name the same organisation record the server shows. */
+  async acceptOrgInvite(invite: MyOrgInvite, firstHash?: string) {
+    if (firstHash && firstHash !== invite.log_hash) {
+      throw new Failure('This invitation doesn’t match the link you were sent. Ask whoever invited you for a new one.')
+    }
+    await this.loadOrgPins()
+    await this.pinOrg(invite.org_id, { first: invite.log_hash })
+    await this.api.answerOrgInvite(invite.id, 'accept')
+    await this.syncAfterChange()
+  }
+
+  async declineOrgInvite(invite: MyOrgInvite) {
+    await this.api.answerOrgInvite(invite.id, 'decline')
+    this.orgInvites = this.orgInvites.filter((i) => i.id !== invite.id)
+    this.changed()
+  }
+
+  orgDashboard(orgId: string): Promise<OrgDashboard> { return this.api.orgDashboard(orgId) }
+  orgInvitesOf(orgId: string): Promise<OrgInvite[]> { return this.api.orgInvites(orgId) }
+
+  async orgPeople(orgId: string): Promise<OrgMemberView[]> {
+    const people = await this.api.orgPeople(orgId), state = this.orgPins?.[orgId]?.state
+    return Promise.all(people.map(async (p): Promise<OrgMemberView> => {
+      const entry = state?.members[p.user_id]
+      const keys = p.status === 'waiting' || !entry ? null : await this.keysOf(p.user_id).catch(() => null)
+      return { ...p, isMe: p.user_id === this.account?.user_id, verified: p.status === 'waiting' ? null : !!keys && keys.keyHash === entry!.key_hash }
+    }))
+  }
+
+  /** Ids the record still names whose accounts are gone. */
+  deletedFromOrg(orgId: string, people: OrgPerson[]): string[] {
+    const present = new Set(people.map((p) => p.user_id))
+    return Object.keys(this.orgPins?.[orgId]?.state?.members ?? {}).filter((id) => !present.has(id))
+  }
+
+  async inviteToOrg(orgId: string, rows: Orgs.InviteRow[]): Promise<InviteResult> {
+    const all: InviteResult = { invited: [], skipped: [] }
+    for (let i = 0; i < rows.length; i += 100) {   // the server takes 100 at a time
+      const r = await this.api.inviteToOrg(orgId, rows.slice(i, i + 100))
+      all.invited.push(...r.invited); all.skipped.push(...r.skipped)
+    }
+    return all
+  }
+  resendOrgInvite(orgId: string, id: string) { return this.api.resendOrgInvite(orgId, id) }
+  async cancelOrgInvite(orgId: string, id: string) { await this.api.cancelOrgInvite(orgId, id) }
+
+  /** Someone waiting to be confirmed: their keys, fetched fresh, to compare fingerprints. */
+  orgPersonKeys(userId: string): Promise<Person> { this.keyCache.delete(userId); return this.keysOf(userId) }
+
+  /**
+   * Signs a change to the organisation's record. Someone else may have changed it a moment ago, so if the server says
+   * the entry no longer follows, it catches up and signs once more.
+   */
+  private async changeOrg(orgId: string, userId: string, change: 'confirm' | 'role' | 'remove',
+    make: (org: OrgInfo, state: Org.OrgState, me: Orgs.Me) => Promise<{ entry: Org.LogEntry; recovery_wrapped?: V.WrappedKey }>) {
+    const send = async () => {
+      const { org, state } = this.checkedOrg(orgId)
+      await this.api.changeOrgMember(orgId, userId, change, await make(org, state, this.me()))
+    }
+    try { await send() } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'log_chain') throw e
+      await this.syncAfterChange()
+      await send()
+    }
+    await this.syncAfterChange()
+  }
+
+  /** Owners hold the recovery key, so making someone an owner wraps it for them. */
+  private async recoveryFor(org: OrgInfo, me: Orgs.Me, to: Person): Promise<V.WrappedKey> {
+    if (!org.recovery_wrapped) throw new Failure('Only an owner can make someone an owner.')
+    const seed = await Org.unwrapKey(me.priv.xwing, org.recovery_wrapped, Orgs.recoveryBinding(org.id, org.recovery_epoch, me))
+    return Org.wrapKey(to.keys.xwing, seed, Orgs.recoveryBinding(org.id, org.recovery_epoch, to))
+  }
+
+  /** Adds their keys to the signed record: from here on, everyone in the organisation trusts them. */
+  async confirmOrgMember(orgId: string, to: Person, role: Org.OrgRole, keyChecked = false) {
+    if (to.keyStatus === 'changed' && !keyChecked) throw new Failure('Their key changed. Compare fingerprints first.')
+    await this.changeOrg(orgId, to.userId, 'confirm', async (org, state, me) => ({
+      entry: Org.newEntry(me.priv, orgId, state, me.userId, 'member', [to.userId, role, to.keyVersion, to.keyHash]),
+      ...(role === 'owner' ? { recovery_wrapped: await this.recoveryFor(org, me, to) } : {}),
+    }))
+    await this.pin(to)
+  }
+
+  async changeOrgRole(orgId: string, userId: string, role: Org.OrgRole) {
+    await this.changeOrg(orgId, userId, 'role', async (org, state, me) => {
+      const current = state.members[userId]
+      if (!current) throw new Failure('They aren’t confirmed yet.')
+      const entry = Org.newEntry(me.priv, orgId, state, me.userId, 'member', [userId, role, current.key_version, current.key_hash])
+      if (role !== 'owner') return { entry }
+      const to = await this.orgPersonKeys(userId)
+      this.checkInLog(orgId, to)
+      return { entry, recovery_wrapped: await this.recoveryFor(org, me, to) }
+    })
+  }
+
+  /** Removes someone, leaves (your own id), or clears a deleted account from the record. */
+  async removeFromOrg(orgId: string, userId: string) {
+    const org = this.org(orgId)
+    if (!org) return
+    const inLog = !!this.orgPins?.[orgId]?.state?.members[userId]
+    if (inLog) {
+      await this.changeOrg(orgId, userId, 'remove', async (_, state, me) => ({ entry: Org.newEntry(me.priv, orgId, state, me.userId, 'remove', [userId]) }))
+    } else {
+      await this.api.changeOrgMember(orgId, userId, 'remove', { entry: null })
+      await this.syncAfterChange()
+    }
+  }
+
+  async orgMemberAction(orgId: string, userId: string, action: 'suspend' | 'unsuspend' | 'sign-out') {
+    await this.api.orgMemberAction(orgId, userId, action)
+  }
 
   // ─── Items ─────────────────────────────────────────────────────────────────
 
