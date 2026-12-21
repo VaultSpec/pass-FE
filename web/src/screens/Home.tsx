@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDownUp, Building2, ChevronDown, Download, FolderCog, KeyRound, Layers, Lock, Menu, Plus, RefreshCw, Search, Settings as SettingsIcon,
-  RectangleEllipsis, Star, Timer, Upload,
+  ArrowDownUp, Building2, ChevronDown, Download, FolderCog, HeartPulse, KeyRound, Layers, Lock, Menu, Plus, RefreshCw, Search, Settings as SettingsIcon,
+  RectangleEllipsis, Share2, Star, Timer, Upload,
 } from 'lucide-react'
 import { ALL_TYPES, displayTitle, matches, subtitle, totpsOf, TYPES } from '../lib/items'
 import type { ItemType, Payload } from '../lib/items'
@@ -18,17 +18,19 @@ import { Settings } from './Settings'
 import { ImportPage } from './Import'
 import { ExportPage } from './Export'
 import { Codes } from './Codes'
+import { PasswordHealth } from './Health'
+import { Shared } from './Shared'
 import { Admin, OrgBadge } from './Admin'
 import { JoinModal, OrgNotices, readInviteLink } from './Join'
 import type { InviteLink } from './Join'
 import { seesPanel, vaultGroups } from '../lib/orgs'
 
-export type Route = 'vault' | 'codes' | 'generator' | 'settings' | 'import' | 'export' | 'admin'
+export type Route = 'vault' | 'codes' | 'shared' | 'health' | 'generator' | 'settings' | 'import' | 'export' | 'admin'
 type Filter = 'all' | 'favorites' | ItemType
 
 function readRoute(): Route {
   const r = location.hash.replace(/^#\/?/, '')
-  return (['codes', 'generator', 'settings', 'import', 'export', 'admin'] as Route[]).includes(r as Route) ? r as Route : 'vault'
+  return (['codes', 'shared', 'health', 'generator', 'settings', 'import', 'export', 'admin'] as Route[]).includes(r as Route) ? r as Route : 'vault'
 }
 
 export function navigate(route: Route) {
@@ -98,8 +100,12 @@ export function Home() {
     />
   )
 
-  const page = route === 'codes' ? (
-    <Codes onMenu={() => setSidebarOpen(true)} onOpen={(i) => { setEditing(null); setSelectedId(i.id); go('vault') }}
+  const openItem = (i: Item) => { setEditing(null); setSelectedId(i.id); go('vault') }
+  const page = route === 'shared' ? <Shared onMenu={() => setSidebarOpen(true)} onOpen={openItem} />
+    : route === 'health' ? <PasswordHealth onMenu={() => setSidebarOpen(true)} onOpen={openItem}
+        onChange={(i) => { setSelectedId(i.id); setEditing({ item: i, type: i.payload.type as ItemType }); go('vault') }} />
+    : route === 'codes' ? (
+    <Codes onMenu={() => setSidebarOpen(true)} onOpen={openItem}
       onAdd={() => { go('vault'); startNew('one_time_code') }} />
   ) : route === 'generator' ? <Generator onMenu={() => setSidebarOpen(true)}
       onSave={(prefill) => { go('vault'); setSelectedId(null); setEditing({ item: null, type: 'login', prefill }) }} />
@@ -320,6 +326,12 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
         <button className="side-item" aria-current={route === 'codes'} onClick={() => onGo('codes')}>
           <Timer size={15} strokeWidth={1.75} />One-Time Codes<span className="count">{inVault.filter((i) => totpsOf(i.payload).length).length || ''}</span>
         </button>
+        {store.hasShared || route === 'shared' ? (
+          <button className="side-item" aria-current={route === 'shared'} onClick={() => onGo('shared')}>
+            <Share2 size={15} strokeWidth={1.75} />Shared<span className="count">{store.links.filter((l) => l.status === 'active').length + store.sharedVaults.length || ''}</span>
+          </button>
+        ) : null}
+        <button className="side-item" aria-current={route === 'health'} onClick={() => onGo('health')}><HeartPulse size={15} strokeWidth={1.75} />Password Health</button>
         <button className="side-item" aria-current={route === 'generator'} onClick={() => onGo('generator')}><RectangleEllipsis size={15} strokeWidth={1.75} />Generator</button>
         <button className="side-item" aria-current={route === 'import'} onClick={() => onGo('import')}><Download size={15} strokeWidth={1.75} />Import</button>
         <button className="side-item" aria-current={route === 'export'} onClick={() => onGo('export')}><Upload size={15} strokeWidth={1.75} />Export</button>

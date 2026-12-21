@@ -77,6 +77,9 @@ export function describe(e: OrgEvent, names: Names): string {
     case 'item.filled': return `used ${i} from ${v}`
     case 'item.deleted': return `deleted an item from ${v}`
     case 'item.moved_out': return `moved an item out of ${v} to a vault outside the organisation`
+    case 'item.link_created': return `made a link to ${i} from ${v}${d.named ? ', for named people' : ''}`
+    case 'item.link_opened': return `A link by ${who} to ${i} from ${v} was opened`
+    case 'item.link_revoked': return `ended a link to ${i} from ${v}`
     case 'file.downloaded': return `downloaded a file of ${i} from ${v}`
     case 'billing.subscribed': return `The plan started, with ${count(Number(d.seats), 'seat')}`
     case 'billing.seats_changed': return `changed the plan from ${count(Number(d.previous), 'seat')} to ${d.seats}`

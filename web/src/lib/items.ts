@@ -338,18 +338,36 @@ export function generatePin(length: number): string {
   }
 }
 
+const COMMON = ['password', 'passw0rd', 'p@ssword', 'p@ssw0rd', 'iloveyou', 'football', 'sunshine', 'princess', 'letmein', 'welcome', 'qwerty',
+  'asdfgh', 'zxcvbn', 'monkey', 'dragon', 'master', 'secret', 'admin', 'login']
+
+/** Length for guessing: a common word, or a run like "aaa", "abc" or "321", counts as one character (protocol.md §10). */
+export function guessLength(pw: string): number {
+  let t = pw.toLowerCase()
+  for (const w of COMMON) t = t.split(w).join('\0')
+  const c = Array.from(t, (x) => x.codePointAt(0)!)
+  let n = 0
+  for (let i = 0; i < c.length; n++) {
+    let j = i + 1
+    const step = c[j] - c[i]
+    if (Math.abs(step) <= 1) while (j < c.length && c[j] - c[j - 1] === step) j++
+    i = j - i >= 3 ? j : i + 1
+  }
+  return n
+}
+
 export function strength(pw: string): { score: 0 | 1 | 2 | 3 | 4; label: string } {
   if (!pw) return { score: 0, label: '' }
   let pool = 0
-  if (/[a-z]/.test(pw)) pool += 26
-  if (/[A-Z]/.test(pw)) pool += 26
-  if (/\d/.test(pw)) pool += 10
-  if (/[^A-Za-z0-9]/.test(pw)) pool += 32
-  const bits = pw.length * Math.log2(Math.max(pool, 1))
-  if (bits < 40) return { score: 1, label: 'Weak' }
+  if (/\p{Ll}/u.test(pw)) pool += 26
+  if (/\p{Lu}/u.test(pw)) pool += 26
+  if (/\p{Nd}/u.test(pw)) pool += 10
+  if (/[^\p{L}\p{Nd}]/u.test(pw)) pool += 32
+  const bits = guessLength(pw) * Math.log2(Math.max(pool, 1))
+  if (bits < 45) return { score: 1, label: 'Weak' }
   if (bits < 60) return { score: 2, label: 'Fair' }
-  if (bits < 80) return { score: 3, label: 'Strong' }
-  return { score: 4, label: 'Very strong' }
+  if (bits < 80) return { score: 3, label: 'Good' }
+  return { score: 4, label: 'Strong' }
 }
 
 /** Whether an item holds something to change when a colleague leaves: a password, key, PIN, code or passkey. */

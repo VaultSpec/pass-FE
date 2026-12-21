@@ -9,13 +9,15 @@
 import { useSyncExternalStore } from 'react'
 import * as V from '../crypto/vsp'
 import * as Org from '../crypto/org'
+import * as L from '../crypto/links'
 import { argon2 } from '../crypto/kdf'
 import { ApiError, cloud, downloadBlob, PassClient, uploadBlob } from './api'
 import { Reporter } from './activity'
 import { isReadOnly } from './billing'
-import type { Account, Billing, BillingDetails, EventFilter, OrgEvent, Departure, DepartureItem, GivenVault, InviteResult, LostAccess, OrgVault, RemoteRecovery, StartAgain, MemberRole, MyOrgInvite, MyTeam, OrgDashboard, OrgInvite, OrgPerson, RemoteInvite, RemoteOrg, RemoteItem, RemoteTeam, PersonAccess, TeamRoute, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
+import type { Account, Billing, BillingDetails, EventFilter, OrgEvent, Departure, DepartureItem, GivenVault, InviteResult, LostAccess, OrgVault, RemoteRecovery, StartAgain, MemberRole, MyOrgInvite, MyTeam, OrgDashboard, OrgInvite, OrgPerson, RemoteInvite, RemoteOrg, RemoteItem, RemoteLink, RemoteTeam, SharedVault, PersonAccess, TeamRoute, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
 import * as Orgs from './orgs'
 import * as Recovery from './recovery'
+import { sharedCopy } from './links'
 import { checkGrant, grant, person } from './sharing'
 import * as Teams from './teams'
 import { checkVaultKey, newVaultKey } from './vaultKeys'
@@ -23,6 +25,9 @@ import type { GrantStatus, KeyPins, Person } from './sharing'
 import type { Attachment, Payload } from './items'
 
 export type Role = RemoteVault['role']
+
+/** Where links to items open. The extension and desktop apps make the same links as the site. */
+const APP_URL = import.meta.env.DEV && typeof location !== 'undefined' ? location.origin : 'https://pass.vaultspec.me'
 
 export interface VaultInfo {
   id: string
@@ -93,6 +98,9 @@ export interface MemberView {
 }
 
 export interface Members { members: MemberView[]; invites: RemoteInvite[]; teams: VaultTeamView[] }
+
+/** One of your links. Without a title and url, it was made with an account key this one replaced. */
+export interface ItemLink extends RemoteLink { title: string | null; type: string | null; url: string | null }
 
 export interface Item {
   id: string
@@ -563,6 +571,8 @@ export class PassStore {
   lock() {
     void this.reporter.flush()
     this.generated = []
+    this.links = []
+    this.sharedVaults = []
     this.accountKey = null
     this.privateKeys = null
     this.vaults = []
@@ -606,6 +616,64 @@ export class PassStore {
   }
 
   // ─── Generated passwords ─────────────────────────────────────────────────────
+
+  // ─── Links to one item (protocol.md §9) ────────────────────────────────────
+
+  /** Your links, and the vaults you can open that others can too. */
+  links: ItemLink[] = []
+  sharedVaults: SharedVault[] = []
+  get hasShared() { return this.links.length > 0 || this.sharedVaults.length > 0 }
+
+  private async readLink(l: RemoteLink): Promise<ItemLink> {
+    try {
+      const o = await L.openOwner(this.accountKey!, l.id, l.owner)
+      return { ...l, title: o.title, type: o.type, url: L.linkURL(APP_URL, l.id, o.secret) }
+    } catch { return { ...l, title: null, type: null, url: null } }
+  }
+
+  /** Servers without links answer 404: nothing is shared then, and the vault goes on. */
+  async loadShared() {
+    const key = this.accountKey
+    if (!key) return
+    const r = await this.api.shared()
+    const links = await Promise.all(r.links.map((l) => this.readLink(l)))
+    if (this.accountKey !== key) return
+    this.links = links
+    this.sharedVaults = r.vaults
+    this.changed()
+  }
+
+  /** Whether this item may be shared with a link: editors, unless its organisation keeps items in. */
+  canShareItem(item: Item): boolean {
+    const v = this.vault(item.vaultId), org = v?.orgId ? this.org(v.orgId) : null
+    return !!v?.canEdit && (!org || org.policies?.move_out !== 'admins' || Orgs.isManager(org.role))
+  }
+
+  async shareItem(item: Item, how: { once: boolean; expiresAt: Date; emails: string[]; codes: boolean }): Promise<ItemLink> {
+    const id = crypto.randomUUID(), secret = V.random(32), copy = sharedCopy(item.payload, how.codes)
+    const made = await this.api.createLink({
+      id, vault_id: item.vaultId, item_id: item.id, access_hash: L.accessHash(secret), once: how.once, emails: how.emails,
+      expires_at: how.expiresAt.toISOString(), data: await L.sealItem(secret, id, copy),
+      owner: await L.sealOwner(this.accountKey!, id, { secret: V.b64(secret), title: String(copy.title ?? ''), type: String(copy.type ?? '') }),
+    })
+    const link = await this.readLink(made)
+    this.links = [link, ...this.links]
+    this.changed()
+    return link
+  }
+
+  async changeLink(id: string, how: { once: boolean; expiresAt: Date }) {
+    const now = await this.readLink(await this.api.updateLink(id, { once: how.once, expires_at: how.expiresAt.toISOString() }))
+    this.links = this.links.map((l) => (l.id === id ? now : l))
+    this.changed()
+  }
+
+  /** Ends a link, or clears one that has ended. */
+  async revokeLink(id: string) {
+    try { await this.api.revokeLink(id) } catch (e) { if (!(e instanceof ApiError) || e.status !== 404) throw e }
+    this.links = this.links.filter((l) => l.id !== id)
+    this.changed()
+  }
 
   private generatedKey() { return V.hkdf(this.accountKey!, GENERATED_AAD) }
 
@@ -706,6 +774,7 @@ export class PassStore {
       this.orgInvites = await this.api.myOrgInvites().catch(() => this.orgInvites)
       await this.makePrivateVaults()
       void this.changeStaleKeys()
+      void this.loadShared().catch(() => {})
     } catch (e) {
       this.syncError = (e as Error).message
     } finally {

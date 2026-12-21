@@ -26,7 +26,7 @@ group('the activity log in words', () => {
       'recovery.finished', 'recovery.key_changed', 'team.created', 'team.updated', 'team.removed', 'team.key_changed', 'team.member_added', 'team.member_role',
       'team.member_removed', 'team.member_left', 'vault.created', 'vault.deleted', 'vault.member_added', 'vault.member_role', 'vault.member_removed', 'vault.member_left',
       'vault.team_added', 'vault.team_role', 'vault.team_removed', 'vault.key_changed', 'vault.exported', 'item.viewed', 'item.copied', 'item.filled', 'item.deleted',
-      'item.moved_out', 'file.downloaded', 'billing.subscribed', 'billing.seats_changed', 'billing.cancelled', 'billing.details_changed', 'billing.paid', 'billing.failed']
+      'item.moved_out', 'item.link_created', 'item.link_opened', 'item.link_revoked', 'file.downloaded', 'billing.subscribed', 'billing.seats_changed', 'billing.cancelled', 'billing.details_changed', 'billing.paid', 'billing.failed']
     for (const t of types) { const words = said(t, { seats: 4, previous: 3 }); expect(words, t).not.toBe(t); expect(words, t).not.toMatch(/undefined|null|NaN/) }
     expect(said('something.new')).toBe('something.new')
   })
