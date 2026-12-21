@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { ArrowLeft, Download, ShieldCheck } from 'lucide-react'
 import type { StartAgain as StartAgainLoss } from '../lib/api'
 import { passStore, useStore } from '../lib/store'
+import { isStartingTrial } from '../lib/trial'
 import { Button, ErrorText, Field, Logo, PasswordInput, Spinner, useCopy } from '../ui/kit'
 
 function useAction() {
@@ -15,13 +16,14 @@ function useAction() {
   return { working, error, setError, run }
 }
 
-function AuthFrame({ title, subtitle, children, foot }: { title: string; subtitle?: React.ReactNode; children: React.ReactNode; foot?: React.ReactNode }) {
+function AuthFrame({ title, subtitle, children, foot, step }: { title: string; step?: string | null; subtitle?: React.ReactNode; children: React.ReactNode; foot?: React.ReactNode }) {
   return (
     <main className="auth">
       <div className="auth-card">
         <div className="auth-head">
           <Logo size={64} />
           <div className="stack" style={{ gap: 6, alignItems: 'center' }}>
+            {step ? <span className="auth-step">{step}</span> : null}
             <h1>{title}</h1>
             {subtitle ? <p>{subtitle}</p> : null}
           </div>
@@ -33,8 +35,12 @@ function AuthFrame({ title, subtitle, children, foot }: { title: string; subtitl
   )
 }
 
+/** Shown above each step's title for people who came from the website to start a trial. */
+const trialStep = (n: number) => (isStartingTrial() ? `Business trial · Step ${n} of 3` : null)
+
 export function SignIn() {
-  const [creating, setCreating] = useState(false)
+  const trial = isStartingTrial()
+  const [creating, setCreating] = useState(trial)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const { working, error, setError, run } = useAction()
@@ -46,14 +52,16 @@ export function SignIn() {
   }
   return (
     <AuthFrame
-      title={creating ? 'Create your account' : 'Sign in to VaultSpec Pass'}
-      subtitle={creating ? 'One VaultSpec account for Pass and Authenticator.' : 'Use your VaultSpec account, the same one as VaultSpec Authenticator.'}
+      step={trialStep(1)}
+      title={creating ? (trial ? 'Create your admin account' : 'Create your account') : 'Sign in to VaultSpec Pass'}
+      subtitle={trial ? (creating ? 'Free for 14 days. No card needed.' : 'The account you sign in with becomes your organisation’s admin account.')
+        : creating ? 'One VaultSpec account for Pass and Authenticator.' : 'Use your VaultSpec account, the same one as VaultSpec Authenticator.'}
       foot={creating
         ? <>Already have an account? <button className="link-btn" onClick={() => { setCreating(false); setError(null) }}>Sign in</button></>
         : <>New to VaultSpec? <button className="link-btn" onClick={() => { setCreating(true); setError(null) }}>Create an account</button></>}
     >
       <form className="stack" style={{ gap: 16 }} onSubmit={submit}>
-        <Field label="Email">
+        <Field label={trial && creating ? 'Work email' : 'Email'} hint={trial && creating ? 'This email will be your admin account. You can add more admins later.' : undefined}>
           <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoFocus required />
         </Field>
         <Field label="Password" hint={creating ? 'At least 10 characters. Your vault is encrypted with it, so pick one you’ll remember.' : undefined}>
@@ -67,6 +75,7 @@ export function SignIn() {
         </label>
         <ErrorText>{error}</ErrorText>
         <Button size="lg" block working={working} disabled={!email || !password}>{creating ? 'Create Account' : 'Continue'}</Button>
+        {creating ? <p className="hint" style={{ textAlign: 'center' }}>By creating an account, you agree to the <a className="link-btn" href="https://vaultspec.me/terms/" target="_blank" rel="noreferrer">terms</a> and <a className="link-btn" href="https://vaultspec.me/privacy/" target="_blank" rel="noreferrer">privacy policy</a>.</p> : null}
       </form>
     </AuthFrame>
   )
@@ -171,6 +180,7 @@ function CodeDigits({ email, totp, onRecovery }: { email: string; totp: boolean;
 
   return (
     <AuthFrame
+      step={trialStep(1)}
       title={totp ? 'Enter your authenticator code' : 'Check your email'}
       subtitle={totp
         ? <>Open the authenticator app you set up for <b style={{ color: 'var(--text)' }}>{email}</b> and enter its 6-digit code.</>
@@ -210,7 +220,7 @@ export function RecoveryKit({ recoveryKey }: { recoveryKey: string }) {
     URL.revokeObjectURL(a.href)
   }
   return (
-    <AuthFrame title="Save your recovery key" subtitle="If you forget your password, this key is the only way back into your vault. We can’t reset it for you.">
+    <AuthFrame step={trialStep(2)} title="Save your recovery key" subtitle="If you forget your password, this key is the only way back into your vault. We can’t reset it for you.">
       <div className="recovery-key" aria-label="Recovery key">{recoveryKey}</div>
       <div className="row" style={{ justifyContent: 'center' }}>
         <Button variant="secondary" size="sm" onClick={() => copy(recoveryKey, 'Recovery key copied')}>Copy</Button>
@@ -222,7 +232,7 @@ export function RecoveryKit({ recoveryKey }: { recoveryKey: string }) {
       </label>
       <ErrorText>{error}</ErrorText>
       <Button size="lg" block disabled={!saved} working={working} onClick={() => run(() => passStore.finishSignUp())}>
-        <ShieldCheck size={18} />Create My Vault
+        <ShieldCheck size={18} />{isStartingTrial() ? 'Continue' : 'Create My Vault'}
       </Button>
     </AuthFrame>
   )

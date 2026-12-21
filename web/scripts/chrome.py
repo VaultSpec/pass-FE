@@ -43,7 +43,7 @@ HEADER = '''<a class="skip" href="#top">Skip to content</a>
           <div class="drop-panel products">
             <a class="drop-item" href="/pass/"><img src="/logo.svg" alt="" width="40" height="40" /><b>VaultSpec Pass</b><span>Passwords, passkeys, codes and SSH keys</span></a>
             <a class="drop-item" href="/authenticator/"><img src="/landing/authenticator.svg" alt="" width="40" height="40" /><b>VaultSpec Authenticator</b><span>Two-factor codes, offline, no account needed</span></a>
-            <a class="drop-item" href="/#business"><img src="/landing/art/seal-business.svg" alt="" width="40" height="40" /><b>VaultSpec for Business <em class="soon">Soon</em></b><span>Pass for teams. Tell us what you need</span></a>
+            <a class="drop-item" href="/#business"><img src="/landing/art/seal-business.svg" alt="" width="40" height="40" /><b>VaultSpec for Business</b><span>Pass for your whole team, with an admin panel</span></a>
           </div>
         </details>
         <a href="/#security">Security</a>

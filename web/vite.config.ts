@@ -11,7 +11,7 @@ const appPaths: Plugin = {
   name: 'app-paths',
   configureServer(server) {
     server.middlewares.use((req, _, next) => {
-      if (/^\/(admin|join)\/?(\?|$)/.test(req.url ?? '')) req.url = '/app/index.html'
+      if (/^\/(admin|start|join)\/?(\?|$)/.test(req.url ?? '')) req.url = '/app/index.html'
       if (/^\/s\//.test(req.url ?? '')) req.url = '/share/index.html'
       next()
     })
