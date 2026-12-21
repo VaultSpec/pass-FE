@@ -22,6 +22,8 @@ export const orgRoleLabel = (role: string) => ROLES.find((r) => r.role === role)
 export const mayManage = (mine: OrgRole, theirs: OrgRole) =>
   mine === 'owner' || (mine === 'admin' && theirs !== 'owner' && theirs !== 'admin')
 export const isManager = (role: OrgRole) => role === 'owner' || role === 'admin'
+/** Who makes shared work vaults: owners and admins, and everyone if the organisation's policies say so. */
+export const makesVaults = (o: OrgInfo) => !o.frozen && !o.problem && !o.withheld?.length && (isManager(o.role) || o.policies?.create_vaults === 'everyone')
 /** Roles the admin panel opens for. */
 export const seesPanel = (role: OrgRole) => isManager(role) || role === 'auditor'
 

@@ -11,8 +11,9 @@ import * as V from '../crypto/vsp'
 import * as Org from '../crypto/org'
 import { argon2 } from '../crypto/kdf'
 import { ApiError, cloud, downloadBlob, PassClient, uploadBlob } from './api'
-import type { Account, InviteResult, MemberRole, MyOrgInvite, MyTeam, OrgDashboard, OrgInvite, OrgPerson, RemoteInvite, RemoteOrg, RemoteItem, RemoteTeam, PersonAccess, TeamRoute, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
+import type { Account, Departure, DepartureItem, GivenVault, InviteResult, LostAccess, OrgVault, RemoteRecovery, StartAgain, MemberRole, MyOrgInvite, MyTeam, OrgDashboard, OrgInvite, OrgPerson, RemoteInvite, RemoteOrg, RemoteItem, RemoteTeam, PersonAccess, TeamRoute, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
 import * as Orgs from './orgs'
+import * as Recovery from './recovery'
 import { checkGrant, grant, person } from './sharing'
 import * as Teams from './teams'
 import { checkVaultKey, newVaultKey } from './vaultKeys'
@@ -249,6 +250,8 @@ export class PassStore {
     signUp?: V.NewAccount
     session?: Session
     recovery?: { authKey: string; accountKey: Uint8Array }
+    /** New keys for an account that starts again. */
+    again?: V.NewAccount
   } = {}
   private cloudRefresh: string | null = null
   private listeners = new Set<() => void>()
@@ -497,6 +500,37 @@ export class PassStore {
   }
 
   /**
+   * The last resort, when the password and the recovery key are both lost: says what would be erased, and has Pass email
+   * a code. Nothing has happened yet. Finish with [startAgainPrepare] and [startAgainFinish].
+   */
+  async startAgain(): Promise<StartAgain> { return this.api.startAgain(await this.cloudAccess()) }
+
+  /** New keys, sealed with the account password. Returns the new recovery key, to save first. */
+  async startAgainPrepare(password: string): Promise<string> {
+    try {
+      await cloud.verifyPassword(await this.cloudAccess(), password)
+    } catch {
+      throw new Failure('Your account password isn’t right.')
+    }
+    const again = await V.createAccount(password, this.host.argon2)
+    this.pending = { ...this.pending, again }
+    return V.recoveryKeyToText(again.recoveryKey)
+  }
+
+  /** Erases the personal vaults and replaces the keys. Work vaults come back once an admin confirms the new ones. */
+  async startAgainFinish(code: string) {
+    const again = this.pending.again
+    if (!again) throw new Failure('Start from the beginning.')
+    this.adopt(await this.api.startAgainFinish(await this.cloudAccess(), code.trim(), again.registration))
+    this.accountKey = again.accountKey
+    this.privateKeys = again.privateKeys
+    this.fingerprint = V.fingerprint(V.publicKeysOf(again.privateKeys))
+    this.revision = 0
+    this.pending = {}
+    await this.ready()
+  }
+
+  /**
    * Unlock with the account key itself, as VaultSpec Pass on this computer hands it to the browser extension after
    * Touch ID (or the computer's password) there. Only for the account that's signed in here.
    */
@@ -538,6 +572,7 @@ export class PassStore {
     this.orgPins = null
     this.vaultPins = null
     this.keyProblems.clear()
+    this.askedTwoStep = false
     this.seeds.clear()
     this.personalV2 = false
     this.keyCache.clear()
@@ -630,7 +665,16 @@ export class PassStore {
     await this.sync()
   }
 
-  private async runSync() {
+  /** Sends keys read from this device. If another device changed one of them meanwhile, syncs and makes the request again. */
+  private async withCurrentKeys<T>(send: () => Promise<T>, tries = 3): Promise<T> {
+    try { return await send() } catch (e) {
+      if (!(e instanceof ApiError) || !['key_changed', 'team_keys_mismatch', 'team_key_changed', 'nothing_lost'].includes(e.code) || tries <= 1) throw e
+      await this.syncAfterChange()
+      return await this.withCurrentKeys(send, tries - 1)
+    }
+  }
+
+  private async runSync(): Promise<void> {
     if (this.phase.name !== 'unlocked') return
     this.syncing = true
     this.changed()
@@ -650,6 +694,7 @@ export class PassStore {
       this.revision = r.revision
       this.syncError = null
       this.personalV2 = r.personal_key_changes ?? false
+      if (await this.twoStepIsOn(r.orgs ?? [])) { this.syncing = false; return await this.runSync() }
       await this.checkOrgs(r.orgs ?? [])
       await this.rebuild()
       // None of these may hold up or fail the vault itself
@@ -663,6 +708,21 @@ export class PassStore {
       this.changed()
     }
   }
+
+  private askedTwoStep = false
+
+  /**
+   * An organisation holds its vaults back because this session started before two-step sign-in was on. Asks VaultSpec
+   * Cloud once per unlock whether it is now; true means sync again, to get the vaults.
+   */
+  private async twoStepIsOn(orgs: RemoteOrg[]): Promise<boolean> {
+    if (this.askedTwoStep || !this.cloudRefresh || !orgs.some((o) => o.withheld?.includes('two_step'))) return false
+    this.askedTwoStep = true
+    try { return (await this.api.checkTwoStep(await this.cloudAccess())).two_step } catch { return false }
+  }
+
+  /** What the organisations ask this app to do (business plan B4). */
+  get rules() { return Recovery.appRules(this.orgs) }
 
   private async rebuild() {
     const priv = this.privateKeys, account = this.account
@@ -969,6 +1029,17 @@ export class PassStore {
     await this.syncAfterChange()
   }
 
+  /** Every version of a team's key in use, wrapped for someone. */
+  private async teamKeysFor(orgId: string, team: RemoteTeam, state: Org.OrgState, to: Person) {
+    const keys: Record<string, V.WrappedKey> = {}
+    for (const [epoch, seed] of Object.entries(await this.allSeeds(orgId, team))) {
+      // Don't pass on a key the server made up: the current one must be the one in the log
+      if (Number(epoch) === team.epoch && Org.xwingKeyHash(V.xwingPublicKey(seed)) !== state.teams[team.id].key_hash) throw new Failure('This team’s key doesn’t match the signed record.')
+      keys[epoch] = await Teams.wrapSeed(to, seed, team.id, Number(epoch))
+    }
+    return keys
+  }
+
   /** One wrapped key (per version in use), and every vault the team can open opens for them too. */
   async addToTeam(orgId: string, teamId: string, userId: string, role: Teams.TeamRole = 'member') {
     const to = await this.orgPersonKeys(userId)
@@ -976,12 +1047,7 @@ export class PassStore {
       this.checkInLog(orgId, to)
       const team = await this.team(orgId, teamId)
       if (!Teams.checkedPublic(team, state)) throw new Failure('This team’s key doesn’t match the signed record. Sync and try again.')
-      const keys: Record<string, V.WrappedKey> = {}
-      for (const [epoch, seed] of Object.entries(await this.allSeeds(orgId, team))) {
-        // Don't pass on a key the server made up: the current one must be the one in the log
-        if (Number(epoch) === team.epoch && Org.xwingKeyHash(V.xwingPublicKey(seed)) !== state.teams[teamId].key_hash) throw new Failure('This team’s key doesn’t match the signed record.')
-        keys[epoch] = await Teams.wrapSeed(to, seed, teamId, Number(epoch))
-      }
+      const keys = await this.teamKeysFor(orgId, team, state, to)
       await this.api.changeTeamMember(orgId, teamId, userId, { entry: Org.newEntry(me.priv, orgId, state, me.userId, 'team-member', [teamId, userId, role]), keys })
     })
     await this.syncAfterChange()
@@ -1440,27 +1506,42 @@ export class PassStore {
     await this.syncAfterChange()
   }
 
+  private async recoverySeed(org: OrgInfo, me: Orgs.Me): Promise<Uint8Array> {
+    if (!org.recovery_wrapped) throw new Failure('Only owners hold the recovery key.')
+    const seed = await Org.unwrapKey(me.priv.xwing, org.recovery_wrapped, Orgs.recoveryBinding(org.id, org.recovery_epoch, me))
+    if (Org.xwingKeyHash(V.xwingPublicKey(seed)) !== this.checkedOrg(org.id).state.recovery?.key_hash) throw new Failure('The recovery key doesn’t match the signed record. Contact VaultSpec support.')
+    return seed
+  }
+
   /** Owners hold the recovery key, so making someone an owner wraps it for them. */
   private async recoveryFor(org: OrgInfo, me: Orgs.Me, to: Person): Promise<V.WrappedKey> {
     if (!org.recovery_wrapped) throw new Failure('Only an owner can make someone an owner.')
-    const seed = await Org.unwrapKey(me.priv.xwing, org.recovery_wrapped, Orgs.recoveryBinding(org.id, org.recovery_epoch, me))
+    const seed = await this.recoverySeed(org, me)
     return Org.wrapKey(to.keys.xwing, seed, Orgs.recoveryBinding(org.id, org.recovery_epoch, to))
+  }
+
+  /** The signed record names them with another key: they started again. Known even to a browser that never saw the old one. */
+  replacesKey(orgId: string, to: Person): boolean {
+    const before = this.checkedOrg(orgId).state.members[to.userId]
+    return !!before && before.key_hash !== to.keyHash
   }
 
   /**
    * Adds their keys to the signed record: from here on, everyone in the organisation trusts them. They also join the
-   * default teams; returns the ones this app couldn't add them to.
+   * default teams; returns the ones this app couldn't add them to. Someone who started again gets back what this app can
+   * open without the recovery key.
    */
   async confirmOrgMember(orgId: string, to: Person, role: Org.OrgRole, keyChecked = false): Promise<string[]> {
-    if (to.keyStatus === 'changed' && !keyChecked) throw new Failure('Their key changed. Compare fingerprints first.')
+    if ((to.keyStatus === 'changed' || this.replacesKey(orgId, to)) && !keyChecked) throw new Failure('Their key changed. Compare fingerprints first.')
     await this.changeOrg(orgId, to.userId, 'confirm', async (org, state, me) => ({
       entry: Org.newEntry(me.priv, orgId, state, me.userId, 'member', [to.userId, role, to.keyVersion, to.keyHash]),
       ...(role === 'owner' ? { recovery_wrapped: await this.recoveryFor(org, me, to) } : {}),
     }))
     await this.pin(to)
-    const missed: string[] = []
+    await this.giveBack(orgId, to.userId).catch(() => { /* the panel lists what's left */ })
+    const missed: string[] = [], before = this.orgPins?.[orgId]?.state?.teams ?? {}
     for (const t of await this.api.orgTeams(orgId).catch(() => [])) {
-      if (!t.is_default) continue
+      if (!t.is_default || before[t.id]?.members[to.userId]) continue
       try { await this.addToTeam(orgId, t.id, to.userId) } catch { missed.push(t.name) }
     }
     return missed
@@ -1494,6 +1575,146 @@ export class PassStore {
   async orgMemberAction(orgId: string, userId: string, action: 'suspend' | 'unsuspend' | 'sign-out') {
     await this.api.orgMemberAction(orgId, userId, action)
   }
+
+  // ─── Policies, recovery and offboarding (business plan B4) ─────────────────
+
+  /** The unlock password again, before roles, policies and the recovery key: an unlocked device isn't enough. */
+  async confirmPassword(password: string) {
+    try { await this.api.confirmPassword(await this.currentAuthKey(password)) } catch (e) {
+      if (e instanceof ApiError && e.code === 'invalid_credentials') throw new Failure('That password isn’t right.')
+      throw e
+    }
+  }
+
+  async setPolicies(orgId: string, policies: Recovery.Policies): Promise<Recovery.Policies> {
+    // Only someone who uses two-step sign-in may require it, and it may have been turned on after this session started
+    if (policies.two_step && !this.org(orgId)?.policies?.two_step && this.cloudRefresh) {
+      await this.api.checkTwoStep(await this.cloudAccess()).catch(() => { /* the server says what's missing */ })
+    }
+    const now = await this.api.setPolicies(orgId, policies)
+    await this.syncAfterChange()
+    return now
+  }
+
+  async orgVaults(orgId: string): Promise<(OrgVault & { name: string | null })[]> {
+    return (await this.api.orgVaults(orgId)).map((v) => ({ ...v, name: this.vault(v.vault_id)?.name ?? null }))
+  }
+  lostAccess(orgId: string): Promise<LostAccess[]> { return this.api.lostAccess(orgId) }
+  recoveries(orgId: string): Promise<RemoteRecovery[]> { return this.api.recoveries(orgId) }
+  async approveRecovery(orgId: string, id: string) { await this.api.approveRecovery(orgId, id); await this.syncAfterChange() }
+  async cancelRecovery(orgId: string, id: string) { await this.api.cancelRecovery(orgId, id) }
+
+  private async given(vault: { id: string; epoch: number; key: Uint8Array }, orgId: string, to: Person | Orgs.Me & { keys: V.PublicKeys }, role: MemberRole, me: Orgs.Me): Promise<GivenVault> {
+    return {
+      wrapped_key: await Org.wrapKey(to.keys.xwing, vault.key, Orgs.vaultBinding(vault.id, vault.epoch, to)), key_version: to.keyVersion, key_epoch: vault.epoch,
+      grant_signature: V.sign(me.priv, Org.grantMessage(grant(vault.id, vault.epoch, to, role, me.userId, orgId), vault.key)),
+    }
+  }
+
+  /** Someone in the organisation whose keys are the ones it confirmed. */
+  private async confirmed(orgId: string, userId: string): Promise<Person | (Orgs.Me & { keys: V.PublicKeys })> {
+    const me = this.me()
+    if (userId === me.userId) return { ...me, keys: me.pub }
+    const found = await this.orgPersonKeys(userId)
+    this.checkInLog(orgId, found)
+    return found
+  }
+
+  /**
+   * After someone started again and was confirmed: gives back the vaults you manage and the teams whose key you can reach.
+   * Returns how much is left, which needs the recovery key or someone else.
+   */
+  giveBack(orgId: string, userId: string): Promise<number> { return this.withCurrentKeys(() => this.giveBackOnce(orgId, userId)) }
+
+  private async giveBackOnce(orgId: string, userId: string): Promise<number> {
+    const lost = (await this.api.lostAccess(orgId)).filter((l) => l.user_id === userId)
+    if (!lost.length) return 0
+    const { state } = this.checkedOrg(orgId), me = this.me(), to = await this.confirmed(orgId, userId) as Person
+    const vaults: Record<string, GivenVault> = {}, teams: Record<string, Record<string, V.WrappedKey>> = {}
+    const all = lost.some((l) => l.kind === 'team') ? await this.api.orgTeams(orgId) : []
+    for (const l of lost) {
+      const vault = l.kind === 'vault' ? this.vault(l.target_id) : undefined, team = l.kind === 'team' ? all.find((t) => t.id === l.target_id) : undefined
+      try {
+        if (vault?.canShare) { await this.checkKey(vault); vaults[vault.id] = await this.given(vault, orgId, to, l.role as MemberRole, me) }
+        if (team && Teams.checkedPublic(team, state)) teams[team.id] = await this.teamKeysFor(orgId, team, state, to)
+      } catch { /* left for someone who can */ }
+    }
+    const done = Object.keys(vaults).length + Object.keys(teams).length
+    if (done) { await this.api.restore(orgId, userId, { vaults, teams }); await this.syncAfterChange() }
+    return lost.length - done
+  }
+
+  /**
+   * Owners: asks to use the recovery key, and uses it at once unless another owner has to approve. Returns the request if
+   * it's waiting. `skipped` names vaults whose recovery copy nobody vouched for.
+   */
+  async recover(orgId: string, purpose: 'reopen' | 'restore', forUser: string, vaultIds: string[]): Promise<{ waiting: RemoteRecovery | null; skipped: number }> {
+    const r = await this.api.requestRecovery(orgId, { purpose, for_user: forUser, vaults: vaultIds })
+    return r.ready ? { waiting: null, skipped: await this.finishRecovery(orgId, r) } : { waiting: r, skipped: 0 }
+  }
+
+  private async openRecovery(orgId: string, id: string) {
+    const { org, state } = this.checkedOrg(orgId), seed = await this.recoverySeed(org, this.me())
+    const signers = Recovery.everySigner(await this.api.orgLog(orgId, 0), orgId, state)
+    const opened: { remote: Awaited<ReturnType<PassClient['openRecovery']>>[number]; id: string; epoch: number; key: Uint8Array }[] = []
+    let skipped = 0
+    for (const remote of await this.api.openRecovery(orgId, id)) {
+      try { opened.push({ remote, id: remote.vault_id, epoch: remote.key_epoch, key: await Recovery.openWithRecoveryKey(seed, orgId, remote, signers) }) } catch { skipped++ }
+    }
+    return { opened, skipped, seed }
+  }
+
+  /** Uses a request that's ready. Returns how many vaults it had to leave. */
+  finishRecovery(orgId: string, r: RemoteRecovery): Promise<number> { return this.withCurrentKeys(() => this.finishRecoveryOnce(orgId, r)) }
+
+  private async finishRecoveryOnce(orgId: string, r: RemoteRecovery): Promise<number> {
+    const me = this.me(), to = await this.confirmed(orgId, r.for_user!)
+    const info = new Map((await this.api.orgVaults(orgId)).map((v) => [v.vault_id, v]))
+    const roles = new Map(r.purpose === 'restore' ? (await this.api.lostAccess(orgId)).filter((l) => l.user_id === r.for_user).map((l) => [l.target_id, l.role as MemberRole]) : [])
+    const { opened, skipped } = await this.openRecovery(orgId, r.id)
+    if (!opened.length) throw new Failure('None of these vaults could be opened with a key the signed record vouches for. Contact VaultSpec support.')
+    const vaults: Record<string, GivenVault> = {}
+    for (const v of opened) {
+      vaults[v.id] = await this.given(v, orgId, to, roles.get(v.id) ?? 'admin', me)
+      const holder = info.get(v.id)
+      if (v.remote.kind === 'private' && holder?.holder_id !== r.for_user) {
+        // "Private" would say nothing about whose it was
+        const name = holder?.holder_email ? `${holder.holder_email.split('@')[0]}’s work vault` : 'Recovered work vault'
+        vaults[v.id].metadata = await V.encryptJSON(v.key, { name, icon: 'work' }, V.AAD.vault(v.id))
+      }
+    }
+    await this.api.finishRecovery(orgId, r.id, vaults)
+    await this.syncAfterChange()
+    return skipped
+  }
+
+  /** Asks for a new recovery key. With a second owner's approval on, it waits; continue with [finishNewRecoveryKey]. */
+  requestNewRecoveryKey(orgId: string): Promise<RemoteRecovery> { return this.api.requestRecovery(orgId, { purpose: 'new_key' }) }
+
+  /** Replaces the recovery key with the one whose kit the owner just saved. The old kit opens nothing any more. */
+  finishNewRecoveryKey(orgId: string, requestId: string, made: Orgs.NewOrg): Promise<void> { return this.withCurrentKeys(() => this.finishNewRecoveryKeyOnce(orgId, requestId, made)) }
+
+  private async finishNewRecoveryKeyOnce(orgId: string, requestId: string, made: Orgs.NewOrg) {
+    const { org, state } = this.checkedOrg(orgId), me = this.me()
+    const { opened, skipped } = await this.openRecovery(orgId, requestId)
+    if (skipped) throw new Failure('A vault’s recovery copy isn’t vouched for in the signed record, so nothing was changed. Contact VaultSpec support.')
+    const owners = (await this.api.orgPeople(orgId)).filter((p) => p.role === 'owner' && p.status === 'active')
+    const teams = await Promise.all((await this.api.orgTeams(orgId)).map(async (t) => ({ id: t.id, seeds: await this.allSeeds(orgId, t) })))
+    await this.api.newRecoveryKey(orgId, requestId, await Recovery.newRecoveryKey(made, org, state, me,
+      await Promise.all(owners.map((o) => this.confirmed(orgId, o.user_id))), opened, teams))
+    await this.syncAfterChange()
+  }
+
+  /** Suspends someone, signs them out everywhere, and keeps a list of what they could open. */
+  async offboard(orgId: string, userId: string): Promise<Departure> { return this.api.offboard(orgId, userId) }
+  departures(orgId: string): Promise<Departure[]> { return this.api.departures(orgId) }
+
+  /** The checklist. `item` is missing for vaults you can't open: its name is encrypted. */
+  async departureItems(orgId: string, id: string): Promise<(DepartureItem & { item: Item | null; vaultName: string | null })[]> {
+    const mine = new Map(this.items.map((i) => [i.id, i]))
+    return (await this.api.departureItems(orgId, id)).map((d) => ({ ...d, item: mine.get(d.item_id) ?? null, vaultName: this.vault(d.vault_id)?.name ?? null }))
+  }
+  tickDepartureItems(orgId: string, id: string, items: string[], done: boolean) { return this.api.tickDepartureItems(orgId, id, items, done) }
 
   // ─── Items ─────────────────────────────────────────────────────────────────
 
@@ -1622,7 +1843,12 @@ export class PassStore {
   async twoFactor(): Promise<TwoFactorState> { return cloud.twoFactor(await this.cloudAccess()) }
   async totpSetup(password: string, method: TotpMethod): Promise<TotpSetup> { return cloud.totpSetup(await this.cloudAccess(), password, method) }
   async totpSetupClaimed(): Promise<boolean> { return (await cloud.totpSetupStatus(await this.cloudAccess())).claimed }
-  async totpEnable(code?: string) { return cloud.totpEnable(await this.cloudAccess(), code?.replace(/\s/g, '') || undefined) }
+  async totpEnable(code?: string) {
+    const r = await cloud.totpEnable(await this.cloudAccess(), code?.replace(/\s/g, '') || undefined)
+    this.askedTwoStep = false           // an organisation may have been waiting for this
+    void this.syncAfterChange()
+    return r
+  }
   async totpDisable(password: string, code: string) { return cloud.totpDisable(await this.cloudAccess(), password, code.trim()) }
   async newRecoveryCodes(password: string, code: string) { return cloud.newRecoveryCodes(await this.cloudAccess(), password, code.trim()) }
 
@@ -1673,10 +1899,17 @@ export class PassStore {
   }
 
   async setSecondPassword(accountOrOldSecond: string, second: string) {
+    this.checkSecondLength(second)
     if (!(await this.checkPassword(accountOrOldSecond))) {
       throw new Failure(this.account!.unlock_mode === 'account' ? 'Your account password isn’t right.' : 'Your current second password isn’t right.')
     }
     await this.reseal(second, 'second_password', accountOrOldSecond)
+    void this.syncAfterChange()         // an organisation may have been waiting for this
+  }
+
+  private checkSecondLength(second: string) {
+    const least = this.rules.secondPasswordLength
+    if (second.length < least) throw new Failure(`Use at least ${least} characters.`)
   }
 
   /**
@@ -1685,6 +1918,7 @@ export class PassStore {
    */
   async resetSecondPassword(accountPassword: string, second: string) {
     if (!this.accountKey || !this.privateKeys) throw new Failure('Unlock your vault first.')
+    this.checkSecondLength(second)
     const access = await this.cloudAccess()
     const creds = await V.newCredentials(second, this.accountKey, this.host.argon2)
     const signature = V.sign(this.privateKeys, V.resetUnlockMessage(this.account!.user_id, V.unb64(creds.salt), V.unb64(creds.auth_key)))

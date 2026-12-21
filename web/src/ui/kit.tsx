@@ -98,7 +98,11 @@ export function Modal({ title, onClose, children, footer, wide, dismissable = tr
     if (!ref.current?.contains(document.activeElement)) {
       ref.current?.querySelector<HTMLElement>('[autofocus], input, textarea, select, button:not(.icon-btn)')?.focus()
     }
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && dismissable) { e.stopPropagation(); onClose() } }
+    const key = (e: KeyboardEvent) => {
+      // With one dialog over another, only the top one answers
+      if (e.key !== 'Escape' || !dismissable || ![...document.querySelectorAll('.scrim')].at(-1)?.contains(ref.current)) return
+      e.stopPropagation(); onClose()
+    }
     window.addEventListener('keydown', key)
     return () => { window.removeEventListener('keydown', key); prev?.focus?.() }
   }, [onClose, dismissable])
@@ -156,12 +160,26 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export const useToast = () => useContext(ToastContext)
 
+/** Set from the store by the app. Not read from it here: the extension's in-page menu uses this file and must not reach the vault. */
+export const copyRules: { clearAfter: number | null } = { clearAfter: null }
+let clearing: number | undefined
+function clearLater(seconds: number) {
+  window.clearTimeout(clearing)
+  clearing = window.setTimeout(() => {
+    const clear = () => { void navigator.clipboard.writeText('').catch(() => {}) }
+    if (document.hasFocus()) clear()
+    else window.addEventListener('focus', clear, { once: true })
+  }, seconds * 1000)
+}
+
 export function useCopy() {
   const toast = useToast()
   return useCallback(async (value: string, what = 'Copied') => {
     try {
       await navigator.clipboard.writeText(value)
       toast(what)
+      // An organisation's policy. Browsers allow it only while this page has the focus, so it tries again when it does.
+      if (copyRules.clearAfter) clearLater(copyRules.clearAfter)
     } catch {
       toast('Couldn’t copy. Select the text and copy it instead.')
     }

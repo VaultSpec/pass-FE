@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Check, ChevronRight, Copy, Download, Fingerprint, KeyRound, Laptop, Layers, Lock, LogOut, Monitor, Moon, ShieldCheck, ShieldPlus, Smartphone, Sun, Timer, Trash2, TriangleAlert, Upload, UserX } from 'lucide-react'
 import { encode } from 'uqr'
 import type { DeviceSession, TotpMethod, TotpSetup, TwoFactorState } from '../lib/api'
+import { lockAfter } from '../lib/recovery'
 import { AUTO_LOCK_KEY, useStore } from '../lib/store'
 import { Button, Confirm, ErrorText, Field, IconButton, Modal, PasswordInput, Spinner, useCopy, useToast } from '../ui/kit'
 import { navigate } from './Home'
@@ -58,6 +59,9 @@ export function Settings({ onMenu, onManageVaults }: { onMenu: () => void; onMan
   const [modal, setModal] = useState<'password' | 'second' | 'twoFactor' | 'delete' | 'signout' | null>(null)
   const [twoFactor, setTwoFactor] = useState<TwoFactorState | null>(null)
   const second = store.account?.unlock_mode === 'second_password'
+  const most = store.rules.autoLock, strict = store.orgs.find((o) => o.policies?.auto_lock === most)
+  const times = AUTO_LOCK_CHOICES.filter(([v]) => most == null || (v > 0 && v <= most))
+  if (most != null && !times.some(([v]) => v === most)) times.push([most, `${most} min`])
   useEffect(() => { store.twoFactor().then(setTwoFactor).catch(() => setTwoFactor(null)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -84,10 +88,10 @@ export function Settings({ onMenu, onManageVaults }: { onMenu: () => void; onMan
           <Row icon={<KeyRound size={17} />} title="Account password" description="Signs you in to VaultSpec Pass and Authenticator." onClick={() => setModal('password')} />
           <Row icon={<ShieldPlus size={17} />} title="Second password" description="A separate password that unlocks your vault."
             value={<Status on={second}>{second ? 'On' : 'Off'}</Status>} onClick={() => setModal('second')} />
-          <Row icon={<Timer size={17} />} title="Lock after inactivity" description="Locks this browser when you step away.">
-            <select className="select set-select" value={autoLock} aria-label="Lock after inactivity"
+          <Row icon={<Timer size={17} />} title="Lock after inactivity" description={most == null ? 'Locks this browser when you step away.' : `${strict?.name ?? 'Your organisation'} asks for ${most} minute${most === 1 ? '' : 's'} at most.`}>
+            <select className="select set-select" value={lockAfter(autoLock, most)} aria-label="Lock after inactivity"
               onChange={(e) => { const v = Number(e.target.value); setAutoLock(v); localStorage.setItem(AUTO_LOCK_KEY, String(v)) }}>
-              {AUTO_LOCK_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              {times.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </Row>
           <Row icon={<Lock size={17} />} title="Lock now" onClick={() => store.lock()} />
@@ -222,14 +226,16 @@ function ExtraSecurity({ onClose }: { onClose: () => void }) {
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
   const { working, error, setError, run } = useForm()
+  const least = store.rules.secondPasswordLength, length = `At least ${least} characters, different from your account password.`
+  const needed = store.orgs.find((o) => o.status === 'active' && o.policies?.second_password)
 
   const submit = () => {
     if (mode === 'forgot') {
-      if (next.length < 10) return setError('Use at least 10 characters.')
+      if (next.length < least) return setError(`Use at least ${least} characters.`)
       if (next !== confirm) return setError('The passwords don’t match.')
       void run(async () => { await store.resetSecondPassword(current, next); toast('New second password set'); onClose() })
     } else if (mode === 'set') {
-      if (next.length < 10) return setError('Use at least 10 characters.')
+      if (next.length < least) return setError(`Use at least ${least} characters.`)
       if (next !== confirm) return setError('The passwords don’t match.')
       void run(async () => { await store.setSecondPassword(current, next); toast(on ? 'Second password changed' : 'Second password on'); onClose() })
     } else {
@@ -255,14 +261,15 @@ function ExtraSecurity({ onClose }: { onClose: () => void }) {
       {mode === 'forgot' ? <>
         <p className="muted small">Your vault is open on this device, so you can set a new second password with your account password. Other devices are signed out. If you’re signed out everywhere, only your recovery key can open your vault: we can’t reset a second password.</p>
         <Field label="Account password"><PasswordInput value={current} onChange={setCurrent} autoFocus mono={false} /></Field>
-        <Field label="New second password" hint="At least 10 characters, different from your account password."><PasswordInput value={next} onChange={setNext} autoComplete="new-password" mono={false} /></Field>
+        <Field label="New second password" hint={length}><PasswordInput value={next} onChange={setNext} autoComplete="new-password" mono={false} /></Field>
         <Field label="Confirm"><PasswordInput value={confirm} onChange={setConfirm} autoComplete="new-password" mono={false} /></Field>
       </> : mode === 'set' ? <>
         <Field label={on ? 'Current second password' : 'Account password'}><PasswordInput value={current} onChange={setCurrent} autoFocus mono={false} /></Field>
-        <Field label={on ? 'New second password' : 'Second password'} hint="At least 10 characters, different from your account password."><PasswordInput value={next} onChange={setNext} autoComplete="new-password" mono={false} /></Field>
+        <Field label={on ? 'New second password' : 'Second password'} hint={length}><PasswordInput value={next} onChange={setNext} autoComplete="new-password" mono={false} /></Field>
         <Field label="Confirm"><PasswordInput value={confirm} onChange={setConfirm} autoComplete="new-password" mono={false} /></Field>
       </> : <>
         <Field label="Second password"><PasswordInput value={current} onChange={setCurrent} autoFocus mono={false} /></Field>
+        {needed ? <div className="notice"><TriangleAlert size={18} /><span>{needed.name} asks for a second password. Without one, its vaults leave your devices.</span></div> : null}
         <Field label="Account password" hint="Your vault will unlock with this again."><PasswordInput value={next} onChange={setNext} mono={false} /></Field>
       </>}
       <ErrorText>{error}</ErrorText>

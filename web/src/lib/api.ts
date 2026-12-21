@@ -6,6 +6,7 @@
  */
 import type { Envelope, KeysJSON, Kdf, Registration, Signature, WrappedKey } from '../crypto/vsp'
 import type { ItemV2, LogEntry, OrgRole } from '../crypto/org'
+import type { Policies } from './recovery'
 
 export const PASS_API = import.meta.env.VITE_PASS_API ?? '/pass'
 export const CLOUD_API = import.meta.env.VITE_CLOUD_API ?? '/cloud'
@@ -110,12 +111,18 @@ export interface RemoteOrg {
   waiting: number
   /** The teams you're in. */
   teams?: MyTeam[]
+  /** Missing from servers without policies (business plan B4). */
+  policies?: Policies
+  /** Why this device gets none of its vaults: "two_step", "second_password" or "app". */
+  withheld?: string[]
 }
 export interface OrgPerson {
   user_id: string; email: string; role: OrgRole; status: 'waiting' | 'active' | 'suspended'; key_version: number
   invited_by: string | null; joined_at: string; confirmed_at: string | null; suspended_at: string | null
   /** Signed in with an app from before teams, which doesn't show vaults shared with a team. */
   needs_update?: boolean
+  /** Started again with new keys, and waiting to be confirmed with them. */
+  new_keys?: boolean
 }
 export interface OrgInvite {
   id: string; email: string; role: OrgRole; invited_by: string; created_at: string; sent_at: string; expires_at: string; has_pass: boolean
@@ -127,7 +134,34 @@ export interface MyOrgInvite {
 }
 export interface OrgDashboard {
   people: number; suspended: number; invites: number; waiting: number; vaults: number; stale_vaults: number; deleted_accounts: number
+  /** Business plan B4. `recoveries` wait for another owner; `departures` have passwords left to change. */
+  recovery_stale?: boolean; to_restore?: number; recoveries?: number; departures?: number
 }
+// Policies, recovery and offboarding (business plan B4)
+export interface StartAgain { personal_vaults: number; shared_with_me: number; orgs: string[]; last_owner_of: string[] }
+export interface OrgVault {
+  vault_id: string; kind: 'shared' | 'private'; items: number; people: number; admins: number; stale: boolean
+  holder_id: string | null; holder_email: string | null; holder_status: string | null
+}
+export interface LostAccess { user_id: string; target_id: string; kind: 'vault' | 'team'; role: string; private: boolean }
+export type RecoveryPurpose = 'reopen' | 'restore' | 'new_key'
+export interface RemoteRecovery {
+  id: string; purpose: RecoveryPurpose | 'one_owner'; requested_by: string; requested_email: string | null
+  for_user: string | null; for_email: string | null; vaults: number; ready: boolean; ready_at: string; expires_at: string; used: boolean
+}
+export interface RecoveryVault {
+  vault_id: string; kind: 'shared' | 'private'; metadata: Envelope; key_epoch: number
+  recovery_key: { wrapped: WrappedKey; epoch: number; grant_signature: Signature }
+}
+export interface GivenVault { wrapped_key: WrappedKey; key_version: number; key_epoch: number; grant_signature: Signature; metadata?: Envelope }
+export interface NewRecoveryKeyBody {
+  entry: LogEntry; public: string; kit: Envelope
+  owners: Record<string, { wrapped: WrappedKey; key_version: number }>
+  vaults: Record<string, { wrapped: WrappedKey; key_epoch: number; grant_signature: Signature }>
+  teams: Record<string, Record<string, WrappedKey>>
+}
+export interface Departure { id: string; user_id: string; email: string; started_at: string; removed_at: string | null; items: number; done: number }
+export interface DepartureItem { item_id: string; vault_id: string; done: boolean; changed: boolean }
 export interface InviteResult { invited: OrgInvite[]; skipped: { email: string; reason: string }[] }
 export interface OrgVaultFields {
   org_id: string
@@ -302,6 +336,11 @@ export class PassClient {
   recoverFinish = (body: { email: string; recovery_auth_key: string; code: string; new: Record<string, unknown>; unlock_mode: Account['unlock_mode'] }) =>
     request(PASS_API, 'POST', '/auth/recover/finish', { ...body, device_name: this.deviceName }) as Promise<Session>
 
+  /** Both the password and the recovery key are lost: what would go, and an emailed code. Then new keys. */
+  startAgain = (cloudToken: string) => request(PASS_API, 'POST', '/auth/start-again', { cloud_token: cloudToken }) as Promise<StartAgain>
+  startAgainFinish = (cloudToken: string, code: string, r: Registration) =>
+    request(PASS_API, 'POST', '/auth/start-again/finish', { cloud_token: cloudToken, code, device_name: this.deviceName, ...r }) as Promise<Session>
+
   signIn = (cloudToken: string) =>
     request(PASS_API, 'POST', '/auth/cloud', { cloud_token: cloudToken, device_name: this.deviceName }) as
       Promise<{ status: 'signed_in' | 'setup_required'; email: string; session: Session | null }>
@@ -319,11 +358,11 @@ export class PassClient {
     this.call('POST', '/auth/second-password/reset', { ...body, unlock_mode: 'second_password' })
   deleteAccount = (authKey: string) => this.call('DELETE', '/auth/account', { auth_key: authKey })
 
-  /** Everything since `since`, a page at a time: a large vault never has to fit in one answer. app=3: opens team vaults. */
+  /** Everything since `since`, a page at a time: a large vault never has to fit in one answer. app=4: follows policies. */
   sync = async (since: number): Promise<SyncResult> => {
-    const first = await this.call<SyncResult>('GET', `/sync?since=${since}&page=1000&app=3`)
+    const first = await this.call<SyncResult>('GET', `/sync?since=${since}&page=1000&app=4`)
     for (let next = first.next; next;) {
-      const more = await this.call<SyncResult>('GET', `/sync?since=${since}&page=1000&app=3&cursor=${encodeURIComponent(next)}`)
+      const more = await this.call<SyncResult>('GET', `/sync?since=${since}&page=1000&app=4&cursor=${encodeURIComponent(next)}`)
       first.items.push(...more.items)
       next = more.next
     }
@@ -387,6 +426,27 @@ export class PassClient {
   /** Changes written to the organisation log carry their signed entry. */
   changeOrgMember = (org: string, user: string, change: 'confirm' | 'role' | 'remove', body: { entry: LogEntry | null; recovery_wrapped?: WrappedKey }) =>
     this.call('POST', `/orgs/${org}/members/${user}/${change}`, body)
+  /** The unlock password again, for roles, policies and the recovery key. Good for ten minutes on this device. */
+  confirmPassword = (authKey: string) => this.call('POST', '/auth/confirm', { auth_key: authKey })
+  checkTwoStep = (cloudToken: string) => this.call<{ two_step: boolean }>('POST', '/auth/two-step', { cloud_token: cloudToken })
+  setPolicies = (org: string, policies: Policies) => this.call<Policies>('PUT', `/orgs/${org}/policies`, policies)
+  orgVaults = (org: string) => this.call<OrgVault[]>('GET', `/orgs/${org}/vaults`)
+  lostAccess = (org: string) => this.call<LostAccess[]>('GET', `/orgs/${org}/lost-access`)
+  restore = (org: string, userId: string, body: { vaults: Record<string, GivenVault>; teams: Record<string, Record<string, WrappedKey>> }) =>
+    this.call('POST', `/orgs/${org}/members/${userId}/restore`, body)
+  recoveries = (org: string) => this.call<RemoteRecovery[]>('GET', `/orgs/${org}/recoveries`)
+  requestRecovery = (org: string, body: { purpose: RecoveryPurpose; for_user?: string; vaults?: string[] }) =>
+    this.call<RemoteRecovery>('POST', `/orgs/${org}/recoveries`, body)
+  approveRecovery = (org: string, id: string) => this.call<RemoteRecovery>('POST', `/orgs/${org}/recoveries/${id}/approve`)
+  cancelRecovery = (org: string, id: string) => this.call('DELETE', `/orgs/${org}/recoveries/${id}`)
+  openRecovery = (org: string, id: string) => this.call<RecoveryVault[]>('POST', `/orgs/${org}/recoveries/${id}/open`)
+  finishRecovery = (org: string, id: string, vaults: Record<string, GivenVault>) => this.call('POST', `/orgs/${org}/recoveries/${id}/finish`, { vaults })
+  newRecoveryKey = (org: string, id: string, body: NewRecoveryKeyBody) => this.call('POST', `/orgs/${org}/recoveries/${id}/new-key`, body)
+  offboard = (org: string, userId: string) => this.call<Departure>('POST', `/orgs/${org}/members/${userId}/offboard`)
+  departures = (org: string) => this.call<Departure[]>('GET', `/orgs/${org}/departures`)
+  departureItems = (org: string, id: string) => this.call<DepartureItem[]>('GET', `/orgs/${org}/departures/${id}/items`)
+  tickDepartureItems = (org: string, id: string, items: string[], done: boolean) =>
+    this.call('POST', `/orgs/${org}/departures/${id}/items`, { items, done })
   orgMemberAction = (org: string, user: string, action: 'suspend' | 'unsuspend' | 'sign-out') =>
     this.call('POST', `/orgs/${org}/members/${user}/${action}`)
 

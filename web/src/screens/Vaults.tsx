@@ -9,7 +9,7 @@ import { Button, Confirm, ErrorText, Field, Modal, Spinner, useToast } from '../
 import { TypeDisc, VAULT_ICONS, VaultBadge } from '../ui/itemIcons'
 import { Ph } from '../ui/phosphor'
 import { SharingModal } from './Sharing'
-import { isManager, vaultGroups } from '../lib/orgs'
+import { makesVaults, vaultGroups } from '../lib/orgs'
 
 export const roleLabel = (role: string) =>
   role === 'owner' ? 'Yours' : role === 'admin' ? 'Shared · admin' : role === 'editor' ? 'Shared · can edit' : 'Shared · view only'
@@ -122,7 +122,7 @@ export function VaultsModal({ onClose }: { onClose: () => void }) {
             </button>}
           </div>
         ))}
-        {!org || (isManager(org.role) && !org.frozen && !org.problem) ? (
+        {!org || makesVaults(org) ? (
           <button className="add-row" onClick={() => setEditing({ newIn: org })}><span className="plus"><Plus size={15} /></span>{org ? 'New Work Vault' : 'New Vault'}</button>
         ) : null}
       </div>

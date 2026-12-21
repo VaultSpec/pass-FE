@@ -351,3 +351,10 @@ export function strength(pw: string): { score: 0 | 1 | 2 | 3 | 4; label: string 
   if (bits < 80) return { score: 3, label: 'Strong' }
   return { score: 4, label: 'Very strong' }
 }
+
+/** Whether an item holds something to change when a colleague leaves: a password, key, PIN, code or passkey. */
+export function hasSecret(p: Payload): boolean {
+  const type = typeOf(p)
+  return (type ? TYPES[type].fields : []).some((f) => (isSecret(f.kind) || f.kind === 'totp') && !!text(p, f.key))
+    || (p.fields ?? []).some((f) => (isSecret(kindOf(f.kind)) || f.kind === 'totp') && !!f.value) || passkeysOf(p).length > 0
+}

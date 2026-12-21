@@ -4,19 +4,21 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { AlertTriangle, ChevronRight, Download, FileUp, Globe, Info, Mail, Plus, ShieldAlert, ShieldCheck, UserPlus, X } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Download, FileUp, Globe, Info, KeyRound, LogOut, Mail, Plus, ShieldAlert, ShieldCheck, UserPlus, X } from 'lucide-react'
 import type { InviteResult, OrgDashboard, OrgInvite } from '../lib/api'
 import type { OrgRole } from '../crypto/org'
 import type { Person } from '../lib/sharing'
 import { cleanDomain, isManager, mayManage, orgRoleLabel, parseInvites, ROLES, seesPanel } from '../lib/orgs'
 import type { NewOrg } from '../lib/orgs'
+import { kitFile } from '../lib/recovery'
 import { useStore } from '../lib/store'
 import type { OrgInfo, OrgMemberView } from '../lib/store'
 import { Button, Confirm, ErrorText, Field, IconButton, Modal, Spinner, Toggle, useCopy, useToast } from '../ui/kit'
 import { Page } from './Page'
+import { Offboard, PeopleToFinish, SecurityTab, usePasswordGate } from './AdminSecurity'
 import { PersonAccessList, TeamsTab } from './Teams'
 
-type Tab = 'overview' | 'people' | 'teams' | 'settings'
+type Tab = 'overview' | 'people' | 'teams' | 'security' | 'settings'
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -61,13 +63,14 @@ export function Admin({ onMenu }: { onMenu: () => void }) {
       {org.problem ? <Danger><b>{org.name} can’t be managed right now.</b> {org.problem}</Danger> : null}
       {org.frozen ? <Danger><b>This organisation has no owner.</b> Its last owner deleted their account, so nothing can be changed. Vaults still work. Contact VaultSpec support to name a new owner.</Danger> : null}
       <div className="segmented" role="group" aria-label="Section" style={{ alignSelf: 'flex-start' }}>
-        {([['overview', 'Overview'], ['people', 'People'], ['teams', 'Teams'], ...(isManager(org.role) ? [['settings', 'Settings']] : [])] as [Tab, string][]).map(([t, label]) => (
+        {([['overview', 'Overview'], ['people', 'People'], ['teams', 'Teams'], ...(isManager(org.role) ? [['security', 'Security'], ['settings', 'Settings']] : [])] as [Tab, string][]).map(([t, label]) => (
           <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{label}{t === 'people' && org.waiting ? <span className="badge accent" style={{ height: 18, padding: '0 6px' }}>{org.waiting}</span> : null}</button>
         ))}
       </div>
-      {tab === 'overview' ? <Overview key={org.id} org={org} onPeople={() => setTab('people')} />
+      {tab === 'overview' ? <Overview key={org.id} org={org} onOpen={setTab} />
         : tab === 'people' ? <People key={org.id} org={org} />
         : tab === 'teams' ? <TeamsTab key={org.id} org={org} />
+        : tab === 'security' ? <SecurityTab key={org.id} org={org} />
           : <OrgSettings key={org.id} org={org} />}
     </Page>
   )
@@ -131,7 +134,7 @@ function CreateOrg({ onMenu, onCancel, onCreated }: { onMenu: () => void; onCanc
   const [error, setError] = useState<string | null>(null)
 
   const download = () => {
-    const text = `VaultSpec Pass organisation recovery kit\n\nOrganisation: ${name.trim()}\nOrganisation id: ${made!.id}\nCreated by: ${store.email}\nCreated: ${new Date().toISOString().slice(0, 10)}\n\nRecovery key: ${made!.kitText}\n\nThis key can open every vault that belongs to ${name.trim()}, including people's private work vaults.\nPrint it or keep it offline, somewhere only the organisation's owners can reach. VaultSpec doesn't have a copy.\n`
+    const text = kitFile(name.trim(), made!.id, store.email, made!.kitText)
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
     a.download = `${name.trim().replace(/[^\p{L}\p{N} _-]/gu, '') || 'Organisation'} Recovery Kit.txt`
@@ -168,7 +171,7 @@ function CreateOrg({ onMenu, onCancel, onCreated }: { onMenu: () => void; onCanc
           <Button variant="secondary" size="sm" onClick={() => copy(made.kitText, 'Recovery key copied')}>Copy</Button>
           <Button variant="secondary" size="sm" onClick={download}><Download size={15} />Download</Button>
         </div>
-        <div className="notice"><AlertTriangle size={18} /><span>It opens every vault in {name.trim()}, including people’s private work vaults. Keep it offline, where only owners can reach it. VaultSpec can’t show it again or replace it.</span></div>
+        <div className="notice"><AlertTriangle size={18} /><span>It opens every vault in {name.trim()}, including people’s private work vaults. Keep it offline, where only owners can reach it. VaultSpec can’t show it again.</span></div>
         <label className="check">
           <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} disabled={working} />
           <span>I’ve saved the recovery kit somewhere safe.</span>
@@ -185,7 +188,7 @@ function CreateOrg({ onMenu, onCancel, onCreated }: { onMenu: () => void; onCanc
 
 // ─── Overview ────────────────────────────────────────────────────────────────
 
-function Overview({ org, onPeople }: { org: OrgInfo; onPeople: () => void }) {
+function Overview({ org, onOpen }: { org: OrgInfo; onOpen: (tab: Tab) => void }) {
   const store = useStore()
   const [data, setData] = useState<OrgDashboard | null>(null)
   const [owners, setOwners] = useState<number | null>(null)
@@ -197,9 +200,13 @@ function Overview({ org, onPeople }: { org: OrgInfo; onPeople: () => void }) {
   }, [store, org.id, org.log_seq, org.waiting])
   if (!data) return error ? <ErrorText>{error}</ErrorText> : <div className="empty"><Spinner /></div>
 
-  const todo: { icon: ReactNode; title: string; text: string }[] = []
+  const todo: { icon: ReactNode; title: string; text: string; tab?: Tab }[] = []
+  if (data.recoveries && org.role === 'owner') todo.push({ icon: <KeyRound size={17} />, title: 'Someone asked to use the recovery key', text: 'Another owner can approve or stop it.', tab: 'security' })
   if (data.waiting) todo.push({ icon: <UserPlus size={17} />, title: `${people(data.waiting)} waiting to be confirmed`, text: 'They accepted their invitation. Confirm them so they can use work vaults.' })
   if (data.deleted_accounts) todo.push({ icon: <X size={17} />, title: `${data.deleted_accounts} deleted account${data.deleted_accounts === 1 ? '' : 's'} to clear`, text: 'They deleted their VaultSpec account but are still in the signed record.' })
+  if (data.to_restore) todo.push({ icon: <KeyRound size={17} />, title: `${people(data.to_restore)} started again with new keys`, text: 'Confirm them, then give back the work vaults they had.' })
+  if (data.departures) todo.push({ icon: <LogOut size={17} />, title: `Passwords to change after ${people(data.departures)} left`, text: 'A list of what they could see is in the People tab.' })
+  if (data.recovery_stale && org.role === 'owner') todo.push({ icon: <KeyRound size={17} />, title: 'Make a new recovery key', text: 'Someone who was an owner still knows the old one.', tab: 'security' })
   if (owners === 1) todo.push({ icon: <ShieldCheck size={17} />, title: 'Add a second owner', text: 'If the only owner loses access, the recovery kit is all that’s left. Change someone’s role to Owner.' })
 
   return <>
@@ -208,7 +215,7 @@ function Overview({ org, onPeople }: { org: OrgInfo; onPeople: () => void }) {
         <h2 className="group-title" style={{ margin: '0 4px' }}>To do</h2>
         <div className="group">
           {todo.map((t) => (
-            <button key={t.title} className="group-row" onClick={onPeople}>
+            <button key={t.title} className="group-row" onClick={() => onOpen(t.tab ?? 'people')}>
               <span className="ico">{t.icon}</span>
               <span className="grow"><span style={{ display: 'block', fontWeight: 600 }}>{t.title}</span><span className="muted small">{t.text}</span></span>
               <ChevronRight size={18} className="muted" />
@@ -275,7 +282,7 @@ function People({ org }: { org: OrgInfo }) {
           <div className="group">
             {waiting.map((m) => (
               <div key={m.user_id} className="group-row">
-                <PersonName email={m.email} detail={`${orgRoleLabel(m.role)} · accepted ${date(m.joined_at)}`} />
+                <PersonName email={m.email} detail={`${orgRoleLabel(m.role)} · ${m.new_keys ? 'started again with new keys' : `accepted ${date(m.joined_at)}`}`} />
                 {manager && mayManage(org.role, m.role) ? <>
                   <Button size="sm" onClick={() => setConfirming(m)} disabled={busy === m.user_id}>Confirm</Button>
                   <IconButton label={`Turn away ${m.email}`} disabled={busy === m.user_id}
@@ -286,6 +293,8 @@ function People({ org }: { org: OrgInfo }) {
           </div>
         </section>
       ) : null}
+
+      <PeopleToFinish org={org} people={list} onChanged={load} />
 
       <section className="section" style={{ gap: 6 }}>
         <h2 className="group-title" style={{ margin: '0 4px' }}>{people(joined.length)}</h2>
@@ -429,23 +438,27 @@ function ConfirmModal({ org, member, onClose, onDone }: { org: OrgInfo; member: 
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => { store.orgPersonKeys(member.user_id).then(setPerson).catch((e: Error) => setError(e.message)) }, [store, member.user_id])
-  const changed = person?.keyStatus === 'changed'
+  const { run, gate } = usePasswordGate()
+  const again = member.new_keys || (!!person && store.replacesKey(org.id, person))
+  const changed = again || person?.keyStatus === 'changed'
   const confirm = async () => {
     setWorking(true); setError(null)
     try {
-      const missed = await store.confirmOrgMember(org.id, person!, role, checked)
+      const missed = await run(() => store.confirmOrgMember(org.id, person!, role, checked))
       toast(missed.length ? `${member.email} confirmed. Ask a manager to add them to ${missed.join(', ')}.` : `${member.email} confirmed`)
       onDone()
     }
     catch (e) { setError((e as Error).message); setWorking(false) }
   }
-  return (
+  return <>
+    {gate}
     <Modal title={`Confirm ${member.email}`} onClose={onClose} dismissable={!working} footer={<>
       <Button variant="secondary" onClick={onClose} disabled={working}>Cancel</Button>
       <Button variant={changed ? 'danger' : 'primary'} onClick={confirm} working={working} disabled={!person || (changed && !checked)}>Confirm</Button>
     </>}>
       {changed
-        ? <Danger><b>Their key is different from the one this device saw before.</b> That happens when someone resets their account, but it’s also what an attack would look like. Compare the fingerprint with them before you confirm.</Danger>
+        ? again ? <Danger><b>They started again with new keys.</b> They lost their password and recovery key. Someone who got into their email and VaultSpec account could do the same, so compare the fingerprint with them, on a call or in person, before you confirm. Then they get back the work vaults they had.</Danger>
+        : <Danger><b>Their key is different from the one this device saw before.</b> That happens when someone resets their account, but it’s also what an attack would look like. Compare the fingerprint with them before you confirm.</Danger>
         : <div className="notice info"><Info size={18} /><span>Once you confirm, everyone at {org.name} trusts this key. Compare the fingerprint with them on a call or in person: they’ll find theirs in Settings, under Key fingerprint.</span></div>}
       <div>
         <span className="label">Their fingerprint</span>
@@ -460,7 +473,7 @@ function ConfirmModal({ org, member, onClose, onDone }: { org: OrgInfo; member: 
       ) : null}
       <ErrorText>{error}</ErrorText>
     </Modal>
-  )
+  </>
 }
 
 function PersonModal({ org, member, manager, onClose, onChanged }:
@@ -471,14 +484,15 @@ function PersonModal({ org, member, manager, onClose, onChanged }:
   const [print, setPrint] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [asking, setAsking] = useState<'suspend' | 'remove' | 'sign-out' | 'owner' | null>(null)
+  const [asking, setAsking] = useState<'suspend' | 'remove' | 'offboard' | 'sign-out' | 'owner' | null>(null)
   useEffect(() => { store.orgPersonKeys(member.user_id).then((p) => setPrint(p.fingerprint)).catch(() => {}) }, [store, member.user_id])
+  const { run, gate } = usePasswordGate()
   const manages = manager && mayManage(org.role, member.role)
   const suspended = member.status === 'suspended'
 
   const saveRole = async () => {
     setWorking(true); setError(null)
-    try { await store.changeOrgRole(org.id, member.user_id, role); toast(`${member.email}: ${orgRoleLabel(role)}`); await onChanged(); onClose() }
+    try { await run(() => store.changeOrgRole(org.id, member.user_id, role)); toast(`${member.email}: ${orgRoleLabel(role)}`); await onChanged(); onClose() }
     catch (e) { setError((e as Error).message); setWorking(false) }
   }
   const act = async (action: 'suspend' | 'unsuspend' | 'sign-out', done: string) => {
@@ -487,24 +501,24 @@ function PersonModal({ org, member, manager, onClose, onChanged }:
     await onChanged()
   }
 
+  if (gate) return gate
+  if (asking === 'offboard') return <Offboard org={org} person={{ userId: member.user_id, email: member.email }} departure={null} onClose={() => { onClose(); void onChanged() }} />
   if (asking === 'owner') return <Confirm title={`Make ${member.email} an owner?`} action="Make Owner" onClose={() => setAsking(null)} onConfirm={saveRole}
     message={<>Owners manage everyone, including you, and can open every vault in {org.name} with the recovery key.</>} />
   if (asking === 'suspend') return <Confirm title={`Suspend ${member.email}?`} danger action="Suspend" onClose={() => setAsking(null)} onConfirm={() => act('suspend', `${member.email} suspended`)}
     message={<>Work vaults disappear from their devices on the next sync, and come back if you lift the suspension. Their personal vaults aren’t affected.</>} />
   if (asking === 'sign-out') return <Confirm title={`Sign ${member.email} out everywhere?`} danger action="Sign Out" onClose={() => setAsking(null)} onConfirm={() => act('sign-out', `${member.email} signed out`)}
     message="Every device signed in to VaultSpec Pass is signed out, for example after a laptop is lost. They can sign in again." />
-  if (asking === 'remove') return <Confirm title={member.isMe ? `Leave ${org.name}?` : `Remove ${member.email}?`} danger action={member.isMe ? 'Leave' : 'Remove'} onClose={() => setAsking(null)}
-    onConfirm={async () => { await store.removeFromOrg(org.id, member.user_id); toast(member.isMe ? `You left ${org.name}` : `${member.email} removed`); if (!member.isMe) await onChanged(); onClose() }}
-    message={member.isMe
-      ? <>Work vaults, including your private work vault, are removed from your devices. What’s in them stays with {org.name}.</>
-      : <>They lose every work vault on their next sync, and those vaults get new keys. What’s in their private work vault stays with {org.name}. They may have copied passwords they could see, so change the ones that matter.</>} />
+  if (asking === 'remove') return <Confirm title={`Leave ${org.name}?`} danger action="Leave" onClose={() => setAsking(null)}
+    onConfirm={async () => { await store.removeFromOrg(org.id, member.user_id); toast(`You left ${org.name}`); onClose() }}
+    message={<>Work vaults, including your private work vault, are removed from your devices. What’s in them stays with {org.name}.</>} />
 
   return (
     <Modal title={member.email} onClose={onClose} dismissable={!working} footer={<>
       <Button variant="secondary" onClick={onClose} disabled={working}>{role !== member.role ? 'Cancel' : 'Close'}</Button>
       {role !== member.role ? <Button working={working} onClick={() => role === 'owner' ? setAsking('owner') : void saveRole()}>Save Role</Button> : null}
     </>}>
-      {member.verified === false ? <Danger><b>Their keys don’t match the ones {org.name} confirmed.</b> Don’t share with them until you’ve checked with them. If they reset their account, remove them and invite them again.</Danger> : null}
+      {member.verified === false ? <Danger><b>Their keys don’t match the ones {org.name} confirmed.</b> Don’t share with them until you’ve checked with them. Remove them if you can’t reach them.</Danger> : null}
       {suspended ? <div className="notice"><AlertTriangle size={18} /><span>Suspended{member.suspended_at ? ` since ${date(member.suspended_at)}` : ''}. They can’t open work vaults.</span></div> : null}
       {manages ? <RoleSelect mine={org.role} value={role} onChange={setRole} disabled={working} />
         : <div><span className="label">Role</span>{orgRoleLabel(member.role)}</div>}
@@ -521,7 +535,7 @@ function PersonModal({ org, member, manager, onClose, onChanged }:
               ? <button className="group-row" onClick={() => { void act('unsuspend', `${member.email} can use work vaults again`).catch((e: Error) => setError(e.message)) }}>Lift suspension</button>
               : <button className="group-row" onClick={() => setAsking('suspend')}>Suspend</button>}
           </> : null}
-          <button className="group-row" style={{ color: 'var(--danger)' }} onClick={() => setAsking('remove')}>{member.isMe ? `Leave ${org.name}` : `Remove from ${org.name}`}</button>
+          <button className="group-row" style={{ color: 'var(--danger)' }} onClick={() => setAsking(member.isMe ? 'remove' : 'offboard')}>{member.isMe ? `Leave ${org.name}` : 'They’re leaving…'}</button>
         </div>
       ) : null}
     </Modal>

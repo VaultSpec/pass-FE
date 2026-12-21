@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { ArrowLeft, Download, ShieldCheck } from 'lucide-react'
+import type { StartAgain as StartAgainLoss } from '../lib/api'
 import { passStore, useStore } from '../lib/store'
-import { Button, ErrorText, Field, Logo, PasswordInput, useCopy } from '../ui/kit'
+import { Button, ErrorText, Field, Logo, PasswordInput, Spinner, useCopy } from '../ui/kit'
 
 function useAction() {
   const [working, setWorking] = useState(false)
@@ -261,7 +262,7 @@ export function Unlock({ mode, previous }: { mode: 'account' | 'second_password'
  * device where the vault is still open, or with the recovery key; without either, the vault stays locked.
  */
 function ForgotUnlock({ mode, onBack }: { mode: 'account' | 'second_password'; onBack: () => void }) {
-  const [step, setStep] = useState<'options' | 'key' | 'code'>('options')
+  const [step, setStep] = useState<'options' | 'key' | 'code' | 'again'>('options')
   const [key, setKey] = useState('')
   const [code, setCode] = useState('')
   const [next, setNext] = useState('')
@@ -285,15 +286,18 @@ function ForgotUnlock({ mode, onBack }: { mode: 'account' | 'second_password'; o
             <p className="hint">The key you saved when you set up Pass. We’ll email a code to your account’s address.</p>
             <Button variant="secondary" onClick={() => setStep('key')}>Use Recovery Key</Button>
           </div>
-          <p className="hint" style={{ textAlign: 'center' }}>
-            {mode === 'second_password'
-              ? 'Without an open device or your recovery key, your vault can’t be opened, and no one at VaultSpec can open it for you.'
-              : 'Without your recovery key, the vault can’t be opened with your new password, and no one at VaultSpec can open it for you.'}
-          </p>
+          <div className="auth-option">
+            <b>Start again</b>
+            <p className="hint">If you have neither, your vault can’t be opened, and no one at VaultSpec can open it for you. You can start again with
+              new keys. Your personal vaults are erased; vaults at work come back once an admin there confirms you.</p>
+            <Button variant="secondary" onClick={() => setStep('again')}>See What You’d Lose</Button>
+          </div>
         </div>
       </AuthFrame>
     )
   }
+
+  if (step === 'again') return <StartAgain back={back} />
 
   if (step === 'key') {
     return (
@@ -329,6 +333,65 @@ function ForgotUnlock({ mode, onBack }: { mode: 'account' | 'second_password'; o
         </> : <Field label="Account password" hint="Your current VaultSpec account password."><PasswordInput value={next} onChange={setNext} mono={false} /></Field>}
         <ErrorText>{error}</ErrorText>
         <Button size="lg" block working={working} disabled={code.length !== 6 || !next}>Open Vault</Button>
+      </form>
+    </AuthFrame>
+  )
+}
+
+/** Both the password and the recovery key are lost. Says what goes before anything does. */
+function StartAgain({ back }: { back: ReactNode }) {
+  const [lost, setLost] = useState<StartAgainLoss | null>(null)
+  const [password, setPassword] = useState('')
+  const [kit, setKit] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+  const [understood, setUnderstood] = useState(false)
+  const [code, setCode] = useState('')
+  const { working, error, run } = useAction()
+  const copy = useCopy()
+  const asked = useRef(false)
+  useEffect(() => {
+    if (asked.current) return                                   // once: it sends an email
+    asked.current = true
+    void run(async () => setLost(await passStore.startAgain()))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!lost) return <AuthFrame title="Start again" subtitle="Checking what your account has." foot={back}>{error ? <ErrorText>{error}</ErrorText> : <div className="empty"><Spinner /></div>}</AuthFrame>
+  if (lost.last_owner_of.length) {
+    return (
+      <AuthFrame title="You can’t start again yet" foot={back}
+        subtitle={`You’re the only owner of ${lost.last_owner_of.join(' and ')}, so nobody could confirm your new keys and its vaults would be lost.`}>
+        <p className="hint">Look for your recovery key or a device where Pass is still open. If you have neither, contact VaultSpec support.</p>
+      </AuthFrame>
+    )
+  }
+  if (kit) {
+    return (
+      <AuthFrame title="Save your new recovery key" subtitle="Next time you forget your password, this gets you back in without losing anything." foot={back}>
+        <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); void run(() => passStore.startAgainFinish(code)) }}>
+          <div className="recovery-key" aria-label="Recovery key">{kit}</div>
+          <div className="row" style={{ justifyContent: 'center' }}><Button type="button" variant="secondary" size="sm" onClick={() => copy(kit, 'Recovery key copied')}>Copy</Button></div>
+          <label className="check"><input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} /><span>I’ve saved my recovery key somewhere safe.</span></label>
+          <Field label="Code from the email" hint="We sent a 6-digit code to your account’s address."><input className="input mono" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" /></Field>
+          <ErrorText>{error}</ErrorText>
+          <Button size="lg" block variant="danger" working={working} disabled={!saved || code.length !== 6}>Erase and Start Again</Button>
+        </form>
+      </AuthFrame>
+    )
+  }
+  const vaults = (n: number) => `${n} vault${n === 1 ? '' : 's'}`
+  return (
+    <AuthFrame title="What starting again does" subtitle="This can’t be undone." foot={back}>
+      <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); void run(async () => setKit(await passStore.startAgainPrepare(password))) }}>
+        <ul className="lose">
+          <li><b>{lost.personal_vaults ? `Your ${vaults(lost.personal_vaults)}${lost.orgs.length ? ' outside work' : ''} and everything in ${lost.personal_vaults === 1 ? 'it' : 'them'} will be erased for good,` : 'You have no personal vaults to lose.'}</b>{lost.personal_vaults ? ' also for anyone you shared them with.' : null}</li>
+          {lost.shared_with_me ? <li>{vaults(lost.shared_with_me)} other people shared with you {lost.shared_with_me === 1 ? 'goes' : 'go'} away until they share {lost.shared_with_me === 1 ? 'it' : 'them'} again.</li> : null}
+          {lost.orgs.length ? <li>Vaults at {lost.orgs.join(' and ')} come back once an admin there confirms your new keys.</li> : null}
+          <li>Every other device is signed out.</li>
+        </ul>
+        <Field label="Account password" hint="It opens your vault from now on. You can set a second password again later."><PasswordInput value={password} onChange={setPassword} mono={false} /></Field>
+        <label className="check"><input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} /><span>{lost.personal_vaults ? 'I understand my personal vaults can’t be brought back.' : 'I understand this can’t be undone.'}</span></label>
+        <ErrorText>{error}</ErrorText>
+        <Button size="lg" block working={working} disabled={!password || !understood}>Continue</Button>
       </form>
     </AuthFrame>
   )
