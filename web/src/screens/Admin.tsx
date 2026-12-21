@@ -14,8 +14,9 @@ import { useStore } from '../lib/store'
 import type { OrgInfo, OrgMemberView } from '../lib/store'
 import { Button, Confirm, ErrorText, Field, IconButton, Modal, Spinner, Toggle, useCopy, useToast } from '../ui/kit'
 import { Page } from './Page'
+import { PersonAccessList, TeamsTab } from './Teams'
 
-type Tab = 'overview' | 'people' | 'settings'
+type Tab = 'overview' | 'people' | 'teams' | 'settings'
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -60,12 +61,13 @@ export function Admin({ onMenu }: { onMenu: () => void }) {
       {org.problem ? <Danger><b>{org.name} can’t be managed right now.</b> {org.problem}</Danger> : null}
       {org.frozen ? <Danger><b>This organisation has no owner.</b> Its last owner deleted their account, so nothing can be changed. Vaults still work. Contact VaultSpec support to name a new owner.</Danger> : null}
       <div className="segmented" role="group" aria-label="Section" style={{ alignSelf: 'flex-start' }}>
-        {([['overview', 'Overview'], ['people', 'People'], ...(isManager(org.role) ? [['settings', 'Settings']] : [])] as [Tab, string][]).map(([t, label]) => (
+        {([['overview', 'Overview'], ['people', 'People'], ['teams', 'Teams'], ...(isManager(org.role) ? [['settings', 'Settings']] : [])] as [Tab, string][]).map(([t, label]) => (
           <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{label}{t === 'people' && org.waiting ? <span className="badge accent" style={{ height: 18, padding: '0 6px' }}>{org.waiting}</span> : null}</button>
         ))}
       </div>
       {tab === 'overview' ? <Overview key={org.id} org={org} onPeople={() => setTab('people')} />
         : tab === 'people' ? <People key={org.id} org={org} />
+        : tab === 'teams' ? <TeamsTab key={org.id} org={org} />
           : <OrgSettings key={org.id} org={org} />}
     </Page>
   )
@@ -290,7 +292,7 @@ function People({ org }: { org: OrgInfo }) {
         <div className="group">
           {joined.map((m) => (
             <button key={m.user_id} className="group-row" onClick={() => setOpenId(m.user_id)}>
-              <PersonName email={m.email} me={m.isMe} detail={m.verified === false ? 'Keys don’t match the signed record' : orgRoleLabel(m.role)} bad={m.verified === false} />
+              <PersonName email={m.email} me={m.isMe} detail={m.verified === false ? 'Keys don’t match the signed record' : `${orgRoleLabel(m.role)}${m.needs_update ? ' · needs to update Pass to open team vaults' : ''}`} bad={m.verified === false} />
               {STATUS[m.status] ? <span className="badge">{STATUS[m.status]}</span> : null}
               <ChevronRight size={18} className="muted" />
             </button>
@@ -430,7 +432,11 @@ function ConfirmModal({ org, member, onClose, onDone }: { org: OrgInfo; member: 
   const changed = person?.keyStatus === 'changed'
   const confirm = async () => {
     setWorking(true); setError(null)
-    try { await store.confirmOrgMember(org.id, person!, role, checked); toast(`${member.email} confirmed`); onDone() }
+    try {
+      const missed = await store.confirmOrgMember(org.id, person!, role, checked)
+      toast(missed.length ? `${member.email} confirmed. Ask a manager to add them to ${missed.join(', ')}.` : `${member.email} confirmed`)
+      onDone()
+    }
     catch (e) { setError((e as Error).message); setWorking(false) }
   }
   return (
@@ -491,7 +497,7 @@ function PersonModal({ org, member, manager, onClose, onChanged }:
     onConfirm={async () => { await store.removeFromOrg(org.id, member.user_id); toast(member.isMe ? `You left ${org.name}` : `${member.email} removed`); if (!member.isMe) await onChanged(); onClose() }}
     message={member.isMe
       ? <>Work vaults, including your private work vault, are removed from your devices. What’s in them stays with {org.name}.</>
-      : <>They lose every work vault on their next sync. What’s in their private work vault stays with {org.name}. They may have copied passwords they could see, so change the ones that matter.</>} />
+      : <>They lose every work vault on their next sync, and those vaults get new keys. What’s in their private work vault stays with {org.name}. They may have copied passwords they could see, so change the ones that matter.</>} />
 
   return (
     <Modal title={member.email} onClose={onClose} dismissable={!working} footer={<>
@@ -503,6 +509,8 @@ function PersonModal({ org, member, manager, onClose, onChanged }:
       {manages ? <RoleSelect mine={org.role} value={role} onChange={setRole} disabled={working} />
         : <div><span className="label">Role</span>{orgRoleLabel(member.role)}</div>}
       <div><span className="label">Fingerprint</span>{print ? <code className="mono small">{print}</code> : <span className="muted small">…</span>}</div>
+      {member.needs_update ? <div className="notice"><AlertTriangle size={18} /><span>They use an older version of VaultSpec Pass on at least one device. Vaults shared through a team don’t show there until they update.</span></div> : null}
+      {member.status === 'active' ? <PersonAccessList org={org} userId={member.user_id} /> : null}
       <p className="muted small">Joined {date(member.confirmed_at ?? member.joined_at)}</p>
       <ErrorText>{error}</ErrorText>
       {(manages && !member.isMe) || (member.isMe && !org.frozen) ? (

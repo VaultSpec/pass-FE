@@ -11,9 +11,11 @@ import * as V from '../crypto/vsp'
 import * as Org from '../crypto/org'
 import { argon2 } from '../crypto/kdf'
 import { ApiError, cloud, downloadBlob, PassClient, uploadBlob } from './api'
-import type { Account, InviteResult, MemberRole, MyOrgInvite, OrgDashboard, OrgInvite, OrgPerson, RemoteInvite, RemoteOrg, RemoteItem, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
+import type { Account, InviteResult, MemberRole, MyOrgInvite, MyTeam, OrgDashboard, OrgInvite, OrgPerson, RemoteInvite, RemoteOrg, RemoteItem, RemoteTeam, PersonAccess, TeamRoute, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
 import * as Orgs from './orgs'
 import { checkGrant, grant, person } from './sharing'
+import * as Teams from './teams'
+import { checkVaultKey, newVaultKey } from './vaultKeys'
 import type { GrantStatus, KeyPins, Person } from './sharing'
 import type { Attachment, Payload } from './items'
 
@@ -42,8 +44,28 @@ export interface VaultInfo {
   kind: 'shared' | 'private' | null
   canDelete: boolean
   canLeave: boolean
-  /** What the key was unwrapped from: a new wrapped key (a key change, B3) means unwrapping again. */
+  /** What the key was unwrapped from: a new wrapped key (a key change) means unwrapping again. */
   wrapped: string
+  /** The teams you can open it through. */
+  through: { teamId: string; name: string; role: MemberRole }[]
+  /** Shared with you yourself, not only through a team. */
+  isDirect: boolean
+  /** Someone lost access, so its key should change; this app does it after a sync. */
+  needsNewKey: boolean
+  /** Why this app couldn't change it. */
+  keyProblem: string | null
+}
+
+/** A team the vault is shared with. */
+export interface VaultTeamView { teamId: string; name: string; role: MemberRole; addedByEmail: string | null; grant: GrantStatus }
+
+export interface TeamView extends RemoteTeam {
+  /** Its key and people are the ones the signed record names. */
+  verified: boolean
+  /** You may add and remove plain members; only owners and admins do the rest. */
+  canManage: boolean
+  /** You hold its key (or, as an owner, can reach it), so you can add people. */
+  canAdd: boolean
 }
 
 /** An organisation you're in. `problem`: its signed record didn't check out, so nothing that relies on it is allowed. */
@@ -67,7 +89,7 @@ export interface MemberView {
   grant: GrantStatus | 'owner'
 }
 
-export interface Members { members: MemberView[]; invites: RemoteInvite[] }
+export interface Members { members: MemberView[]; invites: RemoteInvite[]; teams: VaultTeamView[] }
 
 export interface Item {
   id: string
@@ -102,6 +124,10 @@ const PINS_KEY = (userId: string) => `vsp.web.pins.${userId}`
 /** The last state of each organisation's log this device checked, sealed like the key pins. */
 const ORGS_AAD = 'vsp:web:org-logs'
 const ORGS_KEY = (userId: string) => `vsp.web.orgs.${userId}`
+/** For each vault whose key has changed: the newest key this device checked, as its version and commitment (§8.3). */
+const VAULTS_AAD = 'vsp:web:vault-keys'
+const VAULTS_KEY = (userId: string) => `vsp.web.vaultKeys.${userId}`
+type VaultPins = Record<string, { epoch: number; key: string }>
 type OrgPins = Record<string, { first?: string; state?: Org.OrgState }>
 const GENERATED_MAX = 50
 const GENERATED_DAYS = 30
@@ -171,7 +197,9 @@ function saveSaved(host: StoreHost, value: Saved | null, remember: boolean) {
 
 export class Failure extends Error {}
 
-const KEY_CHANGED = 'This vault’s key changed on another device. Update VaultSpec Pass, then try again.'
+const RANK: Role[] = ['viewer', 'editor', 'admin', 'owner']
+const KEY_CHANGED = 'This vault’s key is being changed. Try again in a moment.'
+const KEY_UNCHECKED = 'This vault’s new key couldn’t be checked, so nothing was saved. Sync and try again, or ask whoever manages the vault.'
 
 /** Version 1 items are sealed with the vault key; version 2 items (protocol §8.2) carry their own key. */
 async function openItem(vault: VaultInfo, id: string, data: V.Envelope | Org.ItemV2): Promise<Payload> {
@@ -183,10 +211,10 @@ async function openItem(vault: VaultInfo, id: string, data: V.Envelope | Org.Ite
   return V.decryptJSON<Payload>(vault.key, data as V.Envelope, V.AAD.item(vault.id, id))
 }
 
-/** Writing version 2 items waits until B3; until then a vault whose key changed can only be read here. */
-async function sealItem(vault: VaultInfo, id: string, payload: Payload): Promise<V.Envelope> {
-  if (vault.epoch !== 1) throw new Failure(KEY_CHANGED)
-  return V.encryptJSON(vault.key, payload, V.AAD.item(vault.id, id))
+/** Version 2, except in personal vaults until everyone's apps can read it (`personalV2`, from the server). */
+async function sealItem(vault: VaultInfo, id: string, payload: Payload, personalV2: boolean): Promise<V.Envelope | Org.ItemV2> {
+  if (vault.epoch === 1 && !vault.orgId && !personalV2) return V.encryptJSON(vault.key, payload, V.AAD.item(vault.id, id))
+  return Org.sealItem(vault.key, vault.epoch, vault.id, id, V.utf8(JSON.stringify(payload)))
 }
 
 export class PassStore {
@@ -508,6 +536,10 @@ export class PassStore {
     this.orgs = []
     this.orgInvites = []
     this.orgPins = null
+    this.vaultPins = null
+    this.keyProblems.clear()
+    this.seeds.clear()
+    this.personalV2 = false
     this.keyCache.clear()
     this.revision = 0
     this.pending = {}
@@ -617,11 +649,13 @@ export class PassStore {
       }
       this.revision = r.revision
       this.syncError = null
+      this.personalV2 = r.personal_key_changes ?? false
       await this.checkOrgs(r.orgs ?? [])
       await this.rebuild()
-      // Neither may hold up or fail the vault itself
+      // None of these may hold up or fail the vault itself
       this.orgInvites = await this.api.myOrgInvites().catch(() => this.orgInvites)
       await this.makePrivateVaults()
+      void this.changeStaleKeys()
     } catch (e) {
       this.syncError = (e as Error).message
     } finally {
@@ -637,21 +671,30 @@ export class PassStore {
     const vaults: VaultInfo[] = []
     for (const rv of this.remoteVaults.values()) {
       try {
-        // Reuse a key only if it came from the same wrapped key: when a vault's key changes (B3), unwrap again
-        const wrapped = `${rv.key_epoch ?? 1}:${rv.wrapped_key!.kem}:${rv.wrapped_key!.c}`
+        // Reuse a key only if it came from the same wrapped key: when a vault's key changes, unwrap again
+        const epoch = rv.key_epoch ?? 1, teams = rv.teams ?? []
+        const source = rv.wrapped_key ?? teams[0].wrapped_key
+        const wrapped = `${epoch}:${source.kem}:${source.c}`
         const cached = known.get(rv.id)
-        const key = cached?.wrapped === wrapped ? cached.key : rv.org_id
-          ? await Org.unwrapKey(priv.xwing, rv.wrapped_key!, Orgs.vaultBinding(rv.id, rv.key_epoch ?? 1, { userId: account.user_id, keyVersion: account.key_version }))
-          : await V.unwrapVaultKey(priv, rv.wrapped_key!, rv.id, account.user_id)
+        const key = cached?.wrapped === wrapped ? cached.key
+          : !rv.wrapped_key ? await this.openThroughTeam(rv.id, epoch, rv.org_id!, teams)
+          : rv.org_id || epoch > 1
+            ? await Org.unwrapKey(priv.xwing, rv.wrapped_key, Orgs.vaultBinding(rv.id, epoch, { userId: account.user_id, keyVersion: account.key_version }))
+            : await V.unwrapVaultKey(priv, rv.wrapped_key, rv.id, account.user_id)
         const meta = rv.metadata ? await V.decryptJSON<{ name?: string; icon?: string }>(key, rv.metadata, V.AAD.vault(rv.id)) : {}
-        const manager = rv.role === 'owner' || rv.role === 'admin'
+        // Several routes to a vault: the highest role counts
+        const role = teams.reduce<Role>((best, t) => RANK.indexOf(t.role) > RANK.indexOf(best) ? t.role : best, rv.role)
+        const manager = role === 'owner' || role === 'admin'
         const org = rv.org_id ? this.org(rv.org_id) : null, isPrivate = rv.kind === 'private'
         vaults.push({
-          id: rv.id, key, epoch: rv.key_epoch ?? 1, role: rv.role, name: meta.name?.trim() || 'Vault', icon: meta.icon ?? '',
-          canEdit: rv.role !== 'viewer', canRename: manager, canShare: manager && !isPrivate, isOwner: rv.role === 'owner',
-          orgId: rv.org_id ?? null, kind: rv.kind ?? null, canLeave: rv.role !== 'owner' && !isPrivate,
+          id: rv.id, key, epoch, role, name: meta.name?.trim() || 'Vault', icon: meta.icon ?? '',
+          canEdit: role !== 'viewer', canRename: manager, canShare: manager && !isPrivate, isOwner: rv.role === 'owner',
+          orgId: rv.org_id ?? null, kind: rv.kind ?? null, canLeave: !!rv.wrapped_key && !teams.length && rv.role !== 'owner' && !isPrivate,
           canDelete: rv.org_id ? !isPrivate && manager && !!org && Orgs.isManager(org.role) : rv.role === 'owner',
-          addedBy: rv.role === 'owner' ? null : rv.added_by ?? null, invitesReady: manager ? rv.invites_ready ?? 0 : 0, wrapped,
+          addedBy: rv.role === 'owner' ? null : rv.added_by ?? teams[0]?.added_by ?? null, invitesReady: manager ? rv.invites_ready ?? 0 : 0, wrapped,
+          isDirect: !!rv.wrapped_key,
+          through: teams.map((t) => ({ teamId: t.team_id, role: t.role, name: org?.teams?.find((x) => x.id === t.team_id)?.name ?? 'A team' })),
+          needsNewKey: rv.needs_new_key ?? false, keyProblem: rv.needs_new_key ? this.keyProblems.get(rv.id) ?? null : null,
         })
       } catch { /* a vault we can't open is skipped */ }
     }
@@ -674,6 +717,331 @@ export class PassStore {
     this.vaults = vaults
     this.items = items
     if (this.selectedVault && !byId.has(this.selectedVault)) this.selectVault(null)
+  }
+
+  // ─── Changing a vault's key (business plan B3, protocol §8.2) ──────────────
+
+  private personalV2 = false
+  private keyProblems = new Map<string, string>()
+  private changingKeys: Promise<void> | null = null
+  private vaultPins: VaultPins | null = null
+
+  private async loadVaultPins(): Promise<VaultPins> {
+    if (this.vaultPins) return this.vaultPins
+    const raw = this.account ? this.host.local?.getItem(VAULTS_KEY(this.account.user_id)) : null
+    try {
+      this.vaultPins = raw ? await V.decryptJSON<VaultPins>(V.hkdf(this.accountKey!, VAULTS_AAD), JSON.parse(raw), VAULTS_AAD) : {}
+    } catch { this.vaultPins = {} }
+    return this.vaultPins
+  }
+
+  /**
+   * Before writing with a key that has changed: someone entitled to give it must have signed it, and it can't be older
+   * than one this device already checked. Without this, the server could have us seal things with a key it knows.
+   */
+  private async checkKey(vault: VaultInfo) {
+    const pins = await this.loadVaultPins(), pin = pins[vault.id]
+    if (vault.epoch < (pin?.epoch ?? 1)) throw new Failure(KEY_UNCHECKED)
+    // Before its first change, a personal vault's key may come from an app that didn't sign grants yet
+    if (vault.epoch === 1 && !vault.orgId) return
+    const commitment = Org.keyCommitment(vault.key)
+    if (pin?.epoch === vault.epoch && pin.key === commitment) return
+    const rv = this.remoteVaults.get(vault.id), me = this.me()
+    if (!rv) throw new Failure(KEY_UNCHECKED)
+    let problem = KEY_UNCHECKED, checked = false
+    const routes = [...(rv.wrapped_key && rv.added_by ? [{ by: rv.added_by, team: null }] : []), ...(rv.teams ?? []).map((t) => ({ by: t.added_by, team: t }))]
+    for (const { by, team } of routes) {                           // any one good grant for this key is enough
+      const signer = by === me.userId ? { userId: me.userId, keys: me.pub } : await this.keysOf(by).catch(() => null)
+      if (!signer) continue
+      const status = team ? this.teamGrant(vault, team, signer.keys) : checkVaultKey({ ...vault, role: rv.role }, rv.grant_signature, signer, me)
+      if (status !== 'verified') continue
+      if (by !== me.userId) {
+        const giver = signer as Person
+        if (vault.orgId) { try { this.checkInLog(vault.orgId, giver) } catch { continue } }
+        else if (giver.keyStatus === 'changed') { problem = `${giver.email}’s key changed. Compare fingerprints before saving to this vault.`; continue }
+      }
+      checked = true
+      break
+    }
+    if (!checked) throw new Failure(problem)
+    pins[vault.id] = { epoch: vault.epoch, key: commitment }
+    const sealed = await V.encryptJSON(V.hkdf(this.accountKey!, VAULTS_AAD), pins, VAULTS_AAD)
+    try { this.host.local?.setItem(VAULTS_KEY(me.userId), JSON.stringify(sealed)) } catch { /* storage blocked */ }
+  }
+
+  private teamGrant(vault: VaultInfo, g: { team_id: string; team_epoch: number; role: MemberRole; added_by: string; grant_signature: V.Signature | null },
+    signer: V.PublicKeys): GrantStatus {
+    if (!g.grant_signature) return 'unverified'
+    const message = Org.grantMessage({ orgId: vault.orgId, vaultId: vault.id, epoch: vault.epoch, kind: 'team', recipientId: g.team_id,
+      recipientEpoch: g.team_epoch, role: g.role, signerId: g.added_by }, vault.key)
+    return V.verify(signer, message, g.grant_signature) ? 'verified' : 'failed'
+  }
+
+  /**
+   * Does something with a vault's current key, whatever copy of the vault a screen is holding. If the key changed since
+   * this device last synced, it fetches the new one and tries once more; nothing was saved under the old one.
+   */
+  private async withKey<T>(vault: Pick<VaultInfo, 'id'>, run: (vault: VaultInfo) => Promise<T>): Promise<T> {
+    const once = async () => {
+      const current = this.vault(vault.id)
+      if (!current) throw new Failure('You no longer have access to this vault.')
+      await this.checkKey(current)
+      return run(current)
+    }
+    try { return await once() } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'key_changed') throw e
+      await this.syncAfterChange()
+      return await once().catch((again) => { throw again instanceof ApiError && again.code === 'key_changed' ? new Failure(KEY_CHANGED) : again })
+    }
+  }
+
+  /** Seals and sends an item. */
+  private async sealAndSend<T>(vaultId: string, id: string, payload: Payload,
+    send: (vault: VaultInfo, data: V.Envelope | Org.ItemV2) => Promise<T>): Promise<{ sent: T; data: V.Envelope | Org.ItemV2 }> {
+    return this.withKey({ id: vaultId }, async (vault) => {
+      if (!vault.canEdit) throw new Failure('You can no longer edit this vault. Your edit wasn’t saved.')
+      const data = await sealItem(vault, id, payload, this.personalV2)
+      return { sent: await send(vault, data), data }
+    })
+  }
+
+  /**
+   * Changes every key that needs it and that this app can change: teams' first, because a vault's new key is wrapped
+   * for them. Runs after each sync, one at a time.
+   */
+  changeStaleKeys(): Promise<void> {
+    this.changingKeys ??= (async () => {
+      let again = false
+      for (const o of this.orgs.filter((x) => x.status === 'active' && !x.problem && !x.frozen)) {
+        const state = this.orgPins?.[o.id]?.state
+        for (const [id, t] of Object.entries(state?.teams ?? {})) {
+          if (this.phase.name !== 'unlocked') return
+          if (!t.stale || !(Orgs.isManager(o.role) || t.members[this.account!.user_id] === 'manager')) continue
+          try { await this.changeTeamKey(o.id, id) } catch { /* the next sync tries again; its vaults say what they wait for */ }
+        }
+      }
+      for (const { id } of this.vaults.filter((v) => v.needsNewKey)) {
+        if (this.phase.name !== 'unlocked') return
+        const before = this.keyProblems.get(id)
+        try {
+          await this.changeKey(id)
+          this.keyProblems.delete(id)
+          again = true
+        } catch (e) {
+          if (e instanceof ApiError && e.code === 'offline') return
+          this.keyProblems.set(id, (e as Error).message)
+        }
+        if (this.keyProblems.get(id) !== before) { await this.rebuild(); this.changed() }
+      }
+      if (again) await this.syncAfterChange()
+    })().catch(() => { /* the next sync tries again */ }).finally(() => { this.changingKeys = null })
+    return this.changingKeys
+  }
+
+  /** One request, all or nothing: closing the app halfway changes nothing, and the next sync starts again. */
+  private async changeKey(vaultId: string, tries = 3): Promise<void> {
+    const vault = this.vault(vaultId), rv = this.remoteVaults.get(vaultId)
+    if (!vault?.needsNewKey || !rv?.metadata) return          // another device was first
+    const organisation = vault.orgId ? this.checkedOrg(vault.orgId) : null
+    const { members, teams: shared = [] } = await this.api.members(vaultId)
+    const me = this.me()
+    const all = shared.length ? await this.api.orgTeams(vault.orgId!) : []
+    const teams = shared.map((g) => {
+      const team = all.find((t) => t.id === g.team_id), xwing = team && Teams.checkedPublic(team, organisation!.state)
+      if (!team || !xwing) throw new Failure(`The key of ${g.name} doesn’t match the signed record. Sync and try again.`)
+      if (organisation!.state.teams[team.id].stale) throw new Failure(`Waiting for a new key for ${g.name}. One of its managers, or an owner or admin, makes it by opening Pass.`)
+      return { id: team.id, epoch: team.epoch, xwing, role: g.role }
+    })
+    const people = await Promise.all(members.map(async (m) => {
+      if (m.user_id === me.userId) return { person: { userId: me.userId, keyVersion: me.keyVersion, keys: me.pub }, role: m.role }
+      this.keyCache.delete(m.user_id)
+      const found = await this.keysOf(m.user_id)
+      if (vault.orgId) this.checkInLog(vault.orgId, found)
+      else if (found.keyStatus === 'changed') throw new Failure(`${found.email}’s key changed. Compare fingerprints with them, or remove them, to finish changing this vault’s key.`)
+      return { person: found, role: m.role }
+    }))
+    const items = [...this.remoteItems.values()].filter((i) => i.vault_id === vaultId && i.data)
+    let body
+    try {
+      body = await newVaultKey(vault, rv.metadata, items, people, me, organisation, teams)
+    } catch (e) {
+      if (e instanceof V.DecryptionError) throw new Failure('An item in this vault can’t be opened, so its key wasn’t changed. Contact VaultSpec support.')
+      throw e
+    }
+    try { await this.api.rotateVaultKey(vaultId, body) } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 409 || tries <= 1) throw e
+      await this.syncAfterChange()                            // something changed meanwhile
+      await this.changeKey(vaultId, tries - 1)
+    }
+  }
+
+  // ─── Teams (business plan B3; api.md "Teams") ──────────────────────────────
+
+  private seeds = new Map<string, Uint8Array>()
+
+  /** A version of a team's key that was wrapped for you. */
+  private async mySeed(team: MyTeam, epoch: number): Promise<Uint8Array> {
+    const wrapped = team.keys[epoch]
+    if (!wrapped) throw new Failure('You don’t have this team’s key.')
+    const id = `${team.id}:${epoch}:${wrapped.kem}`
+    const seed = this.seeds.get(id) ?? await Teams.openSeed(this.me(), wrapped, team.id, epoch)
+    this.seeds.set(id, seed)
+    return seed
+  }
+
+  private async openThroughTeam(vaultId: string, epoch: number, orgId: string, routes: TeamRoute[]): Promise<Uint8Array> {
+    const mine = this.org(orgId)?.teams ?? []
+    for (const r of routes) {
+      const team = mine.find((t) => t.id === r.team_id)
+      if (!team) continue
+      try {
+        return await Org.unwrapKey(await this.mySeed(team, r.team_epoch), r.wrapped_key, Teams.vaultForTeam(vaultId, epoch, team.id, r.team_epoch))
+      } catch { /* another team may open it */ }
+    }
+    throw new V.DecryptionError('No team key opens this vault')
+  }
+
+  /** Every version of a team's key still in use: from your membership, or as an owner with the recovery key. */
+  private async allSeeds(orgId: string, team: RemoteTeam): Promise<Record<string, Uint8Array>> {
+    const { org } = this.checkedOrg(orgId), epochs = Object.keys(team.public), out: Record<string, Uint8Array> = {}
+    const mine = org.teams?.find((t) => t.id === team.id)
+    if (mine && epochs.every((e) => mine.keys[e])) {
+      for (const e of epochs) out[e] = await this.mySeed(mine, Number(e))
+      return out
+    }
+    if (!org.recovery_wrapped || !team.recovery) throw new Failure(`To add people to ${team.name}, be one of its managers or an owner of ${org.name}.`)
+    const me = this.me()
+    const recovery = await Org.unwrapKey(me.priv.xwing, org.recovery_wrapped, Orgs.recoveryBinding(org.id, org.recovery_epoch, me))
+    for (const e of epochs) out[e] = await Teams.openSeedWithRecovery(recovery, team.recovery[e].wrapped, team.id, Number(e), org.id, team.recovery[e].epoch)
+    return out
+  }
+
+  /** Signs and sends something for the log; catches up and tries once more if someone else changed it meanwhile. */
+  private async withLog(orgId: string, send: (org: OrgInfo, state: Org.OrgState, me: Orgs.Me) => Promise<unknown>) {
+    const once = async () => { const { org, state } = this.checkedOrg(orgId); await send(org, state, this.me()) }
+    try { await once() } catch (e) {
+      if (!(e instanceof ApiError) || !['log_chain', 'team_keys_mismatch', 'team_changed', 'team_key_changed'].includes(e.code)) throw e
+      await this.syncAfterChange()
+      await once()
+    }
+  }
+
+  private async team(orgId: string, teamId: string): Promise<RemoteTeam> {
+    const found = (await this.api.orgTeams(orgId)).find((t) => t.id === teamId)
+    if (!found) throw new Failure('That team was removed.')
+    return found
+  }
+
+  async orgTeams(orgId: string): Promise<TeamView[]> {
+    const teams = await this.api.orgTeams(orgId), org = this.org(orgId), state = this.orgPins?.[orgId]?.state
+    const admin = !!org && Orgs.isManager(org.role), me = this.account!.user_id
+    return teams.map((t) => {
+      const known = state?.teams[t.id]
+      const verified = !!known && !!Teams.checkedPublic(t, state!) && t.members.every((m) => known.members[m.user_id] === m.role)
+      const canManage = admin || Teams.teamRole(state, t.id, me) === 'manager'
+      return { ...t, verified, canManage, canAdd: canManage && (org?.role === 'owner' || !!org?.teams?.some((x) => x.id === t.id)) }
+    })
+  }
+
+  /** Makes a team with you as its manager, so you hold its key and can add people. */
+  async createTeam(orgId: string, name: string, isDefault: boolean): Promise<string> {
+    const id = V.uuid()
+    await this.withLog(orgId, async (org, state, me) => {
+      const key = await Teams.newSeed(orgId, id, 1, Orgs.recoveryKey(org, state))
+      const first = Org.newEntry(me.priv, orgId, state, me.userId, 'team', [id, 1, key.hash])
+      const second = Org.newEntry(me.priv, orgId, Org.applyEntry(state, first, new Map([[Org.keyHash(me.pub), me.pub]])), me.userId, 'team-member', [id, me.userId, 'manager'])
+      await this.api.createTeam(orgId, { id, name: name.trim(), is_default: isDefault, public: key.public, recovery: key.recovery,
+        log: [first, second], wrapped: await Teams.wrapSeed({ ...me, keys: me.pub }, key.seed, id, 1) })
+    })
+    await this.syncAfterChange()
+    return id
+  }
+
+  async updateTeam(orgId: string, teamId: string, change: { name?: string; is_default?: boolean }) {
+    await this.api.updateTeam(orgId, teamId, change)
+    await this.syncAfterChange()
+  }
+
+  async removeTeam(orgId: string, teamId: string) {
+    await this.withLog(orgId, async (_, state, me) => {
+      await this.api.removeTeam(orgId, teamId, Org.newEntry(me.priv, orgId, state, me.userId, 'team-remove', [teamId]))
+    })
+    await this.syncAfterChange()
+  }
+
+  /** One wrapped key (per version in use), and every vault the team can open opens for them too. */
+  async addToTeam(orgId: string, teamId: string, userId: string, role: Teams.TeamRole = 'member') {
+    const to = await this.orgPersonKeys(userId)
+    await this.withLog(orgId, async (_, state, me) => {
+      this.checkInLog(orgId, to)
+      const team = await this.team(orgId, teamId)
+      if (!Teams.checkedPublic(team, state)) throw new Failure('This team’s key doesn’t match the signed record. Sync and try again.')
+      const keys: Record<string, V.WrappedKey> = {}
+      for (const [epoch, seed] of Object.entries(await this.allSeeds(orgId, team))) {
+        // Don't pass on a key the server made up: the current one must be the one in the log
+        if (Number(epoch) === team.epoch && Org.xwingKeyHash(V.xwingPublicKey(seed)) !== state.teams[teamId].key_hash) throw new Failure('This team’s key doesn’t match the signed record.')
+        keys[epoch] = await Teams.wrapSeed(to, seed, teamId, Number(epoch))
+      }
+      await this.api.changeTeamMember(orgId, teamId, userId, { entry: Org.newEntry(me.priv, orgId, state, me.userId, 'team-member', [teamId, userId, role]), keys })
+    })
+    await this.syncAfterChange()
+  }
+
+  /** Makes them a manager or a member, or takes them out ("none"), which starts the key changes. */
+  async changeTeamRole(orgId: string, teamId: string, userId: string, role: Teams.TeamRole | 'none') {
+    await this.withLog(orgId, async (_, state, me) => {
+      await this.api.changeTeamMember(orgId, teamId, userId, { entry: Org.newEntry(me.priv, orgId, state, me.userId, 'team-member', [teamId, userId, role]), keys: {} })
+    })
+    await this.syncAfterChange()
+  }
+
+  /** After someone left: a new key for the team, for everyone still in it. */
+  private async changeTeamKey(orgId: string, teamId: string) {
+    await this.withLog(orgId, async (org, state, me) => {
+      const known = state.teams[teamId]
+      if (!known?.stale) return                                   // someone else was first
+      const team = await this.team(orgId, teamId)
+      const key = await Teams.newSeed(orgId, teamId, known.epoch + 1, Orgs.recoveryKey(org, state))
+      const members: Record<string, { wrapped: V.WrappedKey; key_version: number }> = {}
+      for (const m of team.members) {
+        if (!known.members[m.user_id]) throw new Failure(`${m.email} isn’t in ${team.name} in the signed record.`)
+        const to = m.user_id === me.userId ? { ...me, keys: me.pub } : await this.orgPersonKeys(m.user_id)
+        if (m.user_id !== me.userId) this.checkInLog(orgId, to as Person)
+        members[m.user_id] = { wrapped: await Teams.wrapSeed(to, key.seed, teamId, key.epoch), key_version: to.keyVersion }
+      }
+      await this.api.rotateTeamKey(orgId, teamId, { public: key.public, recovery: key.recovery, members,
+        entry: Org.newEntry(me.priv, orgId, state, me.userId, 'team', [teamId, key.epoch, key.hash]) })
+    })
+    await this.syncAfterChange()
+  }
+
+  /** Shares an organisation vault with a team, or changes the team's role. */
+  async shareWithTeam(vault: VaultInfo, teamId: string, role: MemberRole) {
+    if (!vault.orgId || !vault.canShare) throw new Failure('Only a work vault’s admins can share it with a team.')
+    const send = () => this.withKey(vault, async (v) => {
+      const { state } = this.checkedOrg(v.orgId!), team = await this.team(v.orgId!, teamId)
+      const xwing = Teams.checkedPublic(team, state)
+      if (!xwing) throw new Failure('This team’s key doesn’t match the signed record. Sync and try again.')
+      const sealed = await Teams.vaultKeyForTeam({ id: team.id, epoch: team.epoch, xwing }, role, v, this.me())
+      await this.api.shareWithTeam(v.id, team.id, { ...sealed, role, key_epoch: v.epoch })
+    })
+    try { await send() } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'team_key_changed') throw e
+      await this.syncAfterChange()
+      await this.changeStaleKeys()
+      await send()
+    }
+    await this.syncAfterChange()
+  }
+
+  async unshareWithTeam(vault: VaultInfo, teamId: string) {
+    await this.api.unshareWithTeam(vault.id, teamId)
+    await this.syncAfterChange()
+  }
+
+  /** What someone can open and how. Names show only for vaults you can open too: the server can't read them. */
+  async personAccess(orgId: string, userId: string): Promise<(PersonAccess & { name: string | null })[]> {
+    return (await this.api.personAccess(orgId, userId)).map((a) => ({ ...a, name: this.vault(a.vault_id)?.name ?? null }))
   }
 
   selectVault(id: string | null) {
@@ -714,8 +1082,11 @@ export class PassStore {
   }
 
   async updateVault(vault: VaultInfo, name: string, icon: string) {
-    const metadata = await V.encryptJSON(vault.key, { name: name.trim() || 'Vault', icon }, V.AAD.vault(vault.id))
-    await this.api.updateVault(vault.id, metadata)
+    const metadata = await this.withKey(vault, async (v) => {
+      const sealed = await V.encryptJSON(v.key, { name: name.trim() || 'Vault', icon }, V.AAD.vault(v.id))
+      await this.api.updateVault(v.id, sealed, v.epoch)
+      return sealed
+    })
     const rv = this.remoteVaults.get(vault.id)
     if (rv) this.remoteVaults.set(vault.id, { ...rv, metadata })
     await this.rebuild()
@@ -800,7 +1171,12 @@ export class PassStore {
         addedByEmail: m.role === 'owner' ? null : emails.get(m.added_by) ?? null, person: found, grant: status,
       }
     }))
-    return { members, invites: r.invites }
+    const teams = await Promise.all((r.teams ?? []).map(async (t): Promise<VaultTeamView> => {
+      const signer = await this.keysOf(t.added_by).catch(() => null)
+      return { teamId: t.team_id, name: t.name, role: t.role, addedByEmail: signer?.email ?? null,
+        grant: signer ? this.teamGrant(vault, t, signer.keys) : 'unverified' }
+    }))
+    return { members, invites: r.invites, teams }
   }
 
   /**
@@ -814,12 +1190,14 @@ export class PassStore {
     // Inside an organisation the signed record says which keys are theirs; outside, this device's memory does
     if (vault.orgId) this.checkInLog(vault.orgId, to)
     else if (to.keyStatus === 'changed' && !keyChecked) throw new Failure('Their key changed. Compare fingerprints before sharing.')
-    const wrapped = vault.orgId
-      ? await Org.wrapKey(to.keys.xwing, vault.key, Orgs.vaultBinding(vault.id, vault.epoch, to))
-      : await V.wrapVaultKey(to.keys.xwing, vault.key, vault.id, to.userId)
-    const signature = V.sign(priv, Org.grantMessage(grant(vault.id, vault.epoch, to, role, account.user_id, vault.orgId), vault.key))
     try {
-      await this.api.addMember(vault.id, { user_id: to.userId, role, wrapped_key: wrapped, grant_signature: signature })
+      await this.withKey(vault, async (v) => {
+        const wrapped = v.orgId || v.epoch > 1
+          ? await Org.wrapKey(to.keys.xwing, v.key, Orgs.vaultBinding(v.id, v.epoch, to))
+          : await V.wrapVaultKey(to.keys.xwing, v.key, v.id, to.userId)
+        const signature = V.sign(priv, Org.grantMessage(grant(v.id, v.epoch, to, role, account.user_id, v.orgId), v.key))
+        await this.api.addMember(v.id, { user_id: to.userId, role, wrapped_key: wrapped, grant_signature: signature }, v.epoch)
+      })
     } catch (e) {
       if (e instanceof ApiError && e.code === 'exists') throw new Failure(`${to.email} already has access.`)
       throw e
@@ -832,8 +1210,10 @@ export class PassStore {
     const priv = this.privateKeys, account = this.account
     if (!priv || !account) throw new Failure('Unlock first.')
     const to = member.person ?? await this.keysOf(member.userId)
-    const signature = V.sign(priv, Org.grantMessage(grant(vault.id, vault.epoch, to, role, account.user_id, vault.orgId), vault.key))
-    await this.api.updateMember(vault.id, member.userId, role, signature)
+    await this.withKey(vault, async (v) => {
+      const signature = V.sign(priv, Org.grantMessage(grant(v.id, v.epoch, to, role, account.user_id, v.orgId), v.key))
+      await this.api.updateMember(v.id, member.userId, role, signature, v.epoch)
+    })
     await this.sync()
   }
 
@@ -874,14 +1254,18 @@ export class PassStore {
 
   /** Checks the grant that gave you a shared vault: who signed it, for this key and your role. */
   async myGrant(vault: VaultInfo): Promise<{ by: Person | null; status: GrantStatus }> {
-    const rv = this.remoteVaults.get(vault.id)
+    const rv = this.remoteVaults.get(vault.id), route = rv?.wrapped_key ? null : rv?.teams?.[0]
+    if (route) {
+      const by = await this.keysOf(route.added_by).catch(() => null)
+      return { by, status: by ? this.teamGrant(vault, route, by.keys) : 'unverified' }
+    }
     if (!rv || vault.isOwner || !rv.added_by) return { by: null, status: 'unverified' }
     const by = await this.keysOf(rv.added_by).catch(() => null)
     if (!by) return { by: null, status: 'unverified' }
     return {
       by,
       status: checkGrant(rv.grant_signature, by.keys, vault.key,
-        { orgId: vault.orgId, vaultId: vault.id, epoch: vault.epoch, kind: 'user', recipientId: this.account!.user_id, role: vault.role, signerId: rv.added_by },
+        { orgId: vault.orgId, vaultId: vault.id, epoch: vault.epoch, kind: 'user', recipientId: this.account!.user_id, role: rv.role, signerId: rv.added_by },
         this.account!.key_version),
     }
   }
@@ -1063,14 +1447,23 @@ export class PassStore {
     return Org.wrapKey(to.keys.xwing, seed, Orgs.recoveryBinding(org.id, org.recovery_epoch, to))
   }
 
-  /** Adds their keys to the signed record: from here on, everyone in the organisation trusts them. */
-  async confirmOrgMember(orgId: string, to: Person, role: Org.OrgRole, keyChecked = false) {
+  /**
+   * Adds their keys to the signed record: from here on, everyone in the organisation trusts them. They also join the
+   * default teams; returns the ones this app couldn't add them to.
+   */
+  async confirmOrgMember(orgId: string, to: Person, role: Org.OrgRole, keyChecked = false): Promise<string[]> {
     if (to.keyStatus === 'changed' && !keyChecked) throw new Failure('Their key changed. Compare fingerprints first.')
     await this.changeOrg(orgId, to.userId, 'confirm', async (org, state, me) => ({
       entry: Org.newEntry(me.priv, orgId, state, me.userId, 'member', [to.userId, role, to.keyVersion, to.keyHash]),
       ...(role === 'owner' ? { recovery_wrapped: await this.recoveryFor(org, me, to) } : {}),
     }))
     await this.pin(to)
+    const missed: string[] = []
+    for (const t of await this.api.orgTeams(orgId).catch(() => [])) {
+      if (!t.is_default) continue
+      try { await this.addToTeam(orgId, t.id, to.userId) } catch { missed.push(t.name) }
+    }
+    return missed
   }
 
   async changeOrgRole(orgId: string, userId: string, role: Org.OrgRole) {
@@ -1116,7 +1509,7 @@ export class PassStore {
   async save(payload: Payload, existing: Item | null, vaultId: string, newFiles: NewFile[] = [], removed: Attachment[] = []): Promise<Item> {
     const vault = this.vault(vaultId)
     if (!vault?.canEdit) throw new Failure('Choose a vault you can edit.')
-    if (vault.epoch !== 1) throw new Failure(KEY_CHANGED)   // before uploading any files
+    await this.checkKey(vault)   // before uploading any files
     const id = existing?.id ?? V.uuid()
     const uploaded: Attachment[] = []
     try {
@@ -1132,8 +1525,8 @@ export class PassStore {
       if (!final.attachments!.length) delete final.attachments
     }
     try {
-      const data = await sealItem(vault, id, final)
-      const remote = await this.api.putItem(vaultId, id, data, existing?.version ?? 0, vault.epoch)
+      const { sent: remote, data } = await this.sealAndSend(vaultId, id, final,
+        (v, sealed) => this.api.putItem(vaultId, id, sealed, existing?.version ?? 0, v.epoch))
       const item = this.applyItem({ ...remote, data }, final)
       await this.discard(removed, vaultId)
       return item
@@ -1172,14 +1565,8 @@ export class PassStore {
     if (!target?.canEdit) throw new Failure('Choose a vault you can edit.')
     if (!this.vault(item.vaultId)?.canEdit) throw new Failure('You can view this vault but not change it.')
     const newId = V.uuid()
-    const data = await sealItem(target, newId, item.payload)
-    let remote: RemoteItem
-    try {
-      remote = await this.api.moveItem(item.vaultId, item.id, item.version, toVault, newId, data, target.epoch)
-    } catch (e) {
-      if (e instanceof ApiError && e.code === 'key_changed') { await this.sync(); throw new Failure(KEY_CHANGED) }
-      throw e
-    }
+    const { sent: remote, data } = await this.sealAndSend(toVault, newId, item.payload,
+      (v, sealed) => this.api.moveItem(item.vaultId, item.id, item.version, toVault, newId, sealed, v.epoch))
     this.remoteItems.delete(item.id)
     this.items = this.items.filter((i) => i.id !== item.id)
     return this.applyItem({ ...remote, data }, item.payload)
@@ -1338,17 +1725,16 @@ export class PassStore {
   async importItems(vaultId: string, payloads: Payload[], onProgress: (done: number) => void): Promise<number> {
     const vault = this.vault(vaultId)
     if (!vault?.canEdit) throw new Failure('Choose a vault you can edit.')
-    if (vault.epoch !== 1) throw new Failure(KEY_CHANGED)
+    await this.checkKey(vault)
     let next = 0, done = 0, failed = 0
     const worker = async () => {
       while (next < payloads.length) {
         const payload = payloads[next++]
         const id = V.uuid()
         try {
-          const data = await sealItem(vault, id, payload)
-          const remote = await this.api.putItem(vaultId, id, data, 0, vault.epoch)
+          const { sent: remote, data } = await this.sealAndSend(vaultId, id, payload, (v, sealed) => this.api.putItem(vaultId, id, sealed, 0, v.epoch))
           this.remoteItems.set(id, { ...remote, data })
-          this.items.push({ id, vaultId, version: remote.version, updatedAt: remote.updated_at, payload, epoch: vault.epoch })
+          this.items.push({ id, vaultId, version: remote.version, updatedAt: remote.updated_at, payload, epoch: this.vault(vaultId)?.epoch })
         } catch {
           failed++
         }
