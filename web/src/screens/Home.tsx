@@ -24,11 +24,13 @@ import { Admin, OrgBadge } from './Admin'
 import { JoinModal, OrgNotices, readInviteLink } from './Join'
 import type { InviteLink } from './Join'
 import { seesPanel, vaultGroups } from '../lib/orgs'
+import { isStartingTrial } from '../lib/trial'
 
 export type Route = 'vault' | 'codes' | 'shared' | 'health' | 'generator' | 'settings' | 'import' | 'export' | 'admin'
 type Filter = 'all' | 'favorites' | ItemType
 
 function readRoute(): Route {
+  if (isStartingTrial()) return 'admin'
   const r = location.hash.replace(/^#\/?/, '')
   return (['codes', 'shared', 'health', 'generator', 'settings', 'import', 'export', 'admin'] as Route[]).includes(r as Route) ? r as Route : 'vault'
 }

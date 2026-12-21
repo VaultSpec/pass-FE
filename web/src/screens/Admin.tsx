@@ -12,6 +12,7 @@ import { cleanDomain, isManager, mayManage, orgRoleLabel, parseInvites, ROLES, s
 import type { NewOrg } from '../lib/orgs'
 import { kitFile } from '../lib/recovery'
 import { useStore } from '../lib/store'
+import { isStartingTrial } from '../lib/trial'
 import type { OrgInfo, OrgMemberView } from '../lib/store'
 import { Button, Confirm, ErrorText, Field, IconButton, Modal, Spinner, Toggle, useCopy, useToast } from '../ui/kit'
 import { Page } from './Page'
@@ -57,9 +58,12 @@ export function Admin({ onMenu }: { onMenu: () => void }) {
   ]
   const tab = tabs.some(([t]) => t === picked) ? picked : tabs[0]?.[0]
 
+  // From the website: straight to naming the organisation, unless they already have one
+  const starting = isStartingTrial() && !org
   if (creating || !org) {
-    return creating
-      ? <CreateOrg onMenu={onMenu} onCancel={() => setCreating(false)} onCreated={(id) => { setChosen(id); setCreating(false); setTab('overview') }} />
+    const leave = () => { setCreating(false); if (isStartingTrial()) location.hash = '/admin' }
+    return starting && store.syncing && !store.vaults.length ? <div className="empty"><Spinner /></div> : creating || starting
+      ? <CreateOrg onMenu={onMenu} trial={starting} onCancel={leave} onCreated={(id) => { setChosen(id); setTab('overview'); leave() }} />
       : (
         <Page title="Admin Panel" subtitle="For companies and teams using VaultSpec Pass." onMenu={onMenu}>
           <div className="card empty" style={{ padding: 40 }}>
@@ -149,7 +153,7 @@ function LogoField({ name, logo, onChange }: { name: string; logo: string | null
   )
 }
 
-function CreateOrg({ onMenu, onCancel, onCreated }: { onMenu: () => void; onCancel: () => void; onCreated: (id: string) => void }) {
+function CreateOrg({ onMenu, trial, onCancel, onCreated }: { onMenu: () => void; trial?: boolean; onCancel: () => void; onCreated: (id: string) => void }) {
   const store = useStore()
   const toast = useToast()
   const copy = useCopy()
@@ -176,7 +180,7 @@ function CreateOrg({ onMenu, onCancel, onCreated }: { onMenu: () => void; onCanc
 
   if (!made) {
     return (
-      <Page title="Create an Organisation" subtitle="You become its first owner." onMenu={onMenu}>
+      <Page title={trial ? 'Name your organisation' : 'Create an Organisation'} subtitle={trial ? `Step 3 of 3. ${store.email} will be its admin account.` : 'You become its first owner.'} onMenu={onMenu}>
         <form className="card section" style={{ padding: 20, gap: 18 }} onSubmit={(e) => { e.preventDefault(); if (name.trim()) setMade(store.prepareOrg()) }}>
           <Field label="Name" hint="People see this on their invitation. VaultSpec can read it too, unlike anything in your vaults.">
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={80} placeholder="e.g. Acme" />
@@ -234,6 +238,7 @@ function Overview({ org, onOpen }: { org: OrgInfo; onOpen: (tab: Tab) => void })
   if (data.to_restore) todo.push({ icon: <KeyRound size={17} />, title: `${people(data.to_restore)} started again with new keys`, text: 'Confirm them, then give back the work vaults they had.' })
   if (data.departures) todo.push({ icon: <LogOut size={17} />, title: `Passwords to change after ${people(data.departures)} left`, text: 'A list of what they could see is in the People tab.' })
   if (data.recovery_stale && org.role === 'owner') todo.push({ icon: <KeyRound size={17} />, title: 'Make a new recovery key', text: 'Someone who was an owner still knows the old one.', tab: 'security' })
+  if (data.people === 1 && !data.invites && !data.waiting && isManager(org.role)) todo.push({ icon: <UserPlus size={17} />, title: 'Invite your people', text: 'Enter their emails or upload a list. They get an email to join.' })
   if (owners === 1) todo.push({ icon: <ShieldCheck size={17} />, title: 'Add a second owner', text: 'If the only owner loses access, the recovery kit is all that’s left. Change someone’s role to Owner.' })
 
   return <>
