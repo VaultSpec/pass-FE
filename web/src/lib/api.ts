@@ -117,6 +117,8 @@ export interface RemoteOrg {
   withheld?: string[]
   /** From then on its vaults can't be changed, until the plan is paid for (business plan B5). */
   read_only_at?: string | null
+  /** When it's deleted for good, because an owner asked. */
+  delete_at?: string | null
 }
 // Activity and billing (business plan B5)
 export interface OrgEvent {
@@ -453,6 +455,8 @@ export class PassClient {
     this.call<RemoteOrg>('PATCH', `/orgs/${org}`, body)
   orgLog = (org: string, after: number) =>
     this.call<{ entries: LogEntry[]; keys: Record<string, KeysJSON> }>('GET', `/orgs/${org}/log?after=${after}`)
+  askOrgDeletion = (org: string, name: string) => this.call<RemoteOrg>('POST', `/orgs/${org}/deletion`, { name })
+  stopOrgDeletion = (org: string) => this.call<RemoteOrg>('DELETE', `/orgs/${org}/deletion`)
   orgTeams = (org: string) => this.call<RemoteTeam[]>('GET', `/orgs/${org}/teams`)
   createTeam = (org: string, body: { id: string; name: string; is_default: boolean; public: string; recovery: { wrapped: WrappedKey; epoch: number }; log: LogEntry[]; wrapped: WrappedKey }) =>
     this.call('POST', `/orgs/${org}/teams`, body)

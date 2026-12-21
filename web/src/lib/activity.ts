@@ -47,6 +47,8 @@ export function describe(e: OrgEvent, names: Names): string {
     case 'org.updated': return `changed the organisation’s ${Array.isArray(d.fields) ? d.fields.join(' and ') : 'settings'}`
     case 'org.policies_changed': return 'changed the policies'
     case 'org.frozen': return 'The organisation was left without an owner'
+    case 'org.deletion_asked': return 'asked to delete the organisation'
+    case 'org.deletion_stopped': return 'stopped the organisation’s deletion'
     case 'recovery.requested': return `asked to use the recovery key${PURPOSE[s(d.purpose)] ? `, to ${PURPOSE[s(d.purpose)]}` : ''}`
     case 'recovery.approved': return 'approved using the recovery key'
     case 'recovery.cancelled': return 'stopped a recovery request'

@@ -18,9 +18,9 @@ and may show `message`.
 | 502 | `payments_failed` (Razorpay refused the request) |
 | 503 | `cloud_unavailable` (couldn't reach VaultSpec Cloud; try again), `attachments_unavailable`, `payments_unavailable` (couldn't reach Razorpay) |
 | 404 | `not_found` (also for vaults you can't access), `link_ended` |
-| 409 | `version_conflict` (header `X-Current-Version`), `key_changed` (header `X-Key-Epoch`), `exists`, `vault_keys_mismatch`, `too_many`, `upload_missing`; for organisations also `last_owner` (deleting your account), `last_admin`, `log_chain`, `log_rollback`, `keys_changed`, `recovery_changed`, `org_log_mismatch`, `not_confirmed`, `invalid_state`; for billing `details_needed`, `too_few_seats`, `no_plan` |
+| 409 | `version_conflict` (header `X-Current-Version`), `key_changed` (header `X-Key-Epoch`), `exists`, `vault_keys_mismatch`, `too_many`, `upload_missing`; for organisations also `last_owner` (deleting your account), `last_admin`, `log_chain`, `log_rollback`, `keys_changed`, `recovery_changed`, `org_log_mismatch`, `not_confirmed`, `invalid_state`; for billing `details_needed`, `too_few_seats`, `no_plan`, `being_deleted` |
 | 413 | `too_large` (file over 25 MB), `quota_exceeded` (the vault owner's 1 GB of files is used up) |
-| 422 | `invalid_request`, `size_mismatch`; for organisations also `log_invalid`, `log_signature`, `log_unsupported`, `recovery_required` |
+| 422 | `invalid_request`, `size_mismatch`; for organisations also `log_invalid`, `log_signature`, `log_unsupported`, `recovery_required`, `wrong_name` |
 | 423 | `frozen` (the organisation has no owner), `read_only` (its plan isn't paid for) |
 | 429 | `rate_limited` (header `Retry-After`) |
 
@@ -283,6 +283,7 @@ Creating organisations is off until Business launches: 403 `not_available`.
 | `POST /orgs {id, name, logo, log, recovery_public, recovery_wrapped, recovery_kit}` | signed in | `log` is entry 1 (`create`) and entry 2 (`recovery`) |
 | `GET /orgs/{id}` | anyone in it | The same object as in `/sync` |
 | `PATCH /orgs/{id} {name, logo, remove_logo, domains}` | admin | `domains`: work sites, for suggesting a work vault |
+| `POST /orgs/{id}/deletion {name}`, `DELETE /orgs/{id}/deletion` | owner | Ask for it to be deleted, or stop that. See below |
 | `GET /orgs/{id}/log?after=N` | anyone in it | `{entries, keys}`: entries after N, and every public key the log has named, by key hash |
 | `GET /orgs/{id}/people` | active | Owners, admins and auditors also see waiting and suspended people |
 | `GET /orgs/{id}/dashboard` | auditor | Counts |
@@ -329,6 +330,14 @@ stop and warn. Check that the log names your own current keys.
 - Share only with active people whose key hash is the one in the log. Grants name the `org_id` (§8.3). Invitations to a
   single vault are refused.
 - Show them apart from personal vaults, and say who can open them: the organisation's owners can, with the recovery key.
+
+**Deleting one.** An owner sends its exact `name` (422 `wrong_name`) after confirming their password (403
+`confirm_password`). The plan is cancelled, everyone active is emailed, and `delete_at` in the organisation object says
+when it will be erased: 7 days later. Until then everything works, except choosing a plan (409 `being_deleted`), and any
+owner can stop it; the plan stays cancelled. Apps should show the date. Afterwards the organisation is missing from
+`orgs` and its vaults arrive as deleted. The server erases its people, teams, policies, signed log, activity, items and
+files. It keeps invoices, and for each vault an id with nothing in it, so that devices hear it's gone. An organisation
+whose only member deletes their account is erased the same way, without the wait.
 
 ## Activity
 
