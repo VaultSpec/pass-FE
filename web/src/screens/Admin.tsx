@@ -18,6 +18,7 @@ import { Page } from './Page'
 import { Offboard, PeopleToFinish, SecurityTab, usePasswordGate } from './AdminSecurity'
 import { ActivityTab } from './AdminActivity'
 import { BillingTab, PlanNotice } from './AdminBilling'
+import { DeleteOrg, DeletionNotice } from './AdminDelete'
 import { PersonAccessList, TeamsTab } from './Teams'
 
 type Tab = 'overview' | 'people' | 'teams' | 'activity' | 'security' | 'billing' | 'settings'
@@ -80,7 +81,8 @@ export function Admin({ onMenu }: { onMenu: () => void }) {
       ) : <OrgBadge name={org.name} logo={org.logo} size={44} />}>
       {org.problem ? <Danger><b>{org.name} can’t be managed right now.</b> {org.problem}</Danger> : null}
       {org.frozen ? <Danger><b>This organisation has no owner.</b> Its last owner deleted their account, so nothing can be changed. Vaults still work. Contact VaultSpec support to name a new owner.</Danger> : null}
-      {tab !== 'billing' ? <PlanNotice billing={plan} onOpen={() => setTab('billing')} /> : null}
+      <DeletionNotice org={org} />
+      {tab !== 'billing' && !org.delete_at ? <PlanNotice billing={plan} onOpen={() => setTab('billing')} /> : null}
       {tabs.length > 1 ? <div className="tabs-scroll"><div className="segmented" role="group" aria-label="Section">
         {tabs.map(([t, label]) => (
           <button key={t} ref={tab === t ? showTab : undefined} aria-pressed={tab === t} onClick={() => setTab(t)}>{label}{t === 'people' && org.waiting ? <span className="badge accent" style={{ height: 18, padding: '0 6px' }}>{org.waiting}</span> : null}</button>
@@ -616,5 +618,6 @@ function OrgSettings({ org }: { org: OrgInfo }) {
       </div>
     </section>
     <ErrorText>{error}</ErrorText>
+    {org.role === 'owner' ? <DeleteOrg org={org} /> : null}
   </>
 }

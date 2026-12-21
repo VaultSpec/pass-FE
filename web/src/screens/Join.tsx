@@ -4,7 +4,7 @@ import { Building2, EyeOff, History, Info, KeyRound, ShieldCheck } from 'lucide-
 import type { MyOrgInvite } from '../lib/api'
 import { orgRoleLabel } from '../lib/orgs'
 import { withheldText } from '../lib/recovery'
-import { isReadOnly } from '../lib/billing'
+import { isReadOnly, longDate } from '../lib/billing'
 import { seesBilling } from '../lib/orgs'
 import { navigate } from './Home'
 import { useStore } from '../lib/store'
@@ -83,7 +83,8 @@ export function OrgNotices({ onJoin }: { onJoin: (link: InviteLink) => void }) {
   const waiting = store.orgs.find((o) => o.status === 'waiting'), suspended = store.orgs.find((o) => o.status === 'suspended')
   const problem = store.orgs.find((o) => o.problem), held = store.orgs.find((o) => o.withheld?.length)
   const unpaid = store.orgs.find((o) => o.status === 'active' && isReadOnly(o))
-  if (!invite && !waiting && !suspended && !problem && !held && !unpaid) return null
+  const ending = store.orgs.find((o) => o.status === 'active' && o.delete_at)
+  if (!invite && !waiting && !suspended && !problem && !held && !unpaid && !ending) return null
   return (
     <div style={{ padding: '0 12px 8px', display: 'grid', gap: 8 }}>
       {invite ? (
@@ -93,6 +94,8 @@ export function OrgNotices({ onJoin }: { onJoin: (link: InviteLink) => void }) {
           <Button size="sm" onClick={() => onJoin({ invite: invite.id, log: null })}>View</Button>
         </div>
       ) : null}
+      {ending ? <div className="notice small" role="status" style={{ padding: 12, flexWrap: 'wrap' }}><Info size={16} /><span style={{ flex: '1 1 200px' }}>{ending.name} will be deleted on {longDate(ending.delete_at!)}, with all its work vaults. Copy anything you need before then.</span>
+        {ending.role === 'owner' ? <Button size="sm" onClick={() => navigate('admin')}>Admin</Button> : null}</div> : null}
       {waiting ? <div className="notice info small" style={{ padding: 12 }}><Info size={16} /><span>Waiting for {waiting.name} to confirm you.</span></div> : null}
       {suspended ? <div className="notice small" style={{ padding: 12 }}><Info size={16} /><span>{suspended.name} suspended your access, so its vaults aren’t shown.</span></div> : null}
       {held ? (

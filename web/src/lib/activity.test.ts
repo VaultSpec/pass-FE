@@ -22,7 +22,7 @@ group('the activity log in words', () => {
   it('has words for everything the server records', () => {
     const types = ['member.signed_in', 'member.accepted', 'member.confirmed', 'member.role_changed', 'member.removed', 'member.left', 'member.suspended', 'member.unsuspended',
       'member.signed_out', 'member.account_deleted', 'member.started_again', 'member.restored', 'member.offboarding', 'invite.sent', 'invite.resent', 'invite.cancelled',
-      'invite.declined', 'org.created', 'org.updated', 'org.policies_changed', 'org.frozen', 'recovery.requested', 'recovery.approved', 'recovery.cancelled', 'recovery.used',
+      'invite.declined', 'org.created', 'org.updated', 'org.policies_changed', 'org.frozen', 'org.deletion_asked', 'org.deletion_stopped', 'recovery.requested', 'recovery.approved', 'recovery.cancelled', 'recovery.used',
       'recovery.finished', 'recovery.key_changed', 'team.created', 'team.updated', 'team.removed', 'team.key_changed', 'team.member_added', 'team.member_role',
       'team.member_removed', 'team.member_left', 'vault.created', 'vault.deleted', 'vault.member_added', 'vault.member_role', 'vault.member_removed', 'vault.member_left',
       'vault.team_added', 'vault.team_role', 'vault.team_removed', 'vault.key_changed', 'vault.exported', 'item.viewed', 'item.copied', 'item.filled', 'item.deleted',

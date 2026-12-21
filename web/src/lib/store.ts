@@ -1524,6 +1524,17 @@ export class PassStore {
     await this.syncAfterChange()
   }
 
+  /** Deletes the organisation for everyone, a week from now. The server wants the password first. */
+  async askOrgDeletion(orgId: string, name: string) {
+    await this.api.askOrgDeletion(orgId, name)
+    await this.syncAfterChange()
+  }
+
+  async stopOrgDeletion(orgId: string) {
+    await this.api.stopOrgDeletion(orgId)
+    await this.syncAfterChange()
+  }
+
   /** `firstHash`: from the emailed link. It must name the same organisation record the server shows. */
   async acceptOrgInvite(invite: MyOrgInvite, firstHash?: string) {
     if (firstHash && firstHash !== invite.log_hash) {
