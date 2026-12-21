@@ -53,6 +53,7 @@ export function Codes({ onMenu, onOpen, onAdd }: { onMenu: () => void; onOpen: (
 }
 
 function CodeCard({ item, value, sub, now, onOpen }: { item: Item; value: string; sub: string; now: number; onOpen: () => void }) {
+  const store = useStore()
   const copy = useCopy()
   const totp = parseTotp(value)!
   const code = totpCode(totp, now)
@@ -68,7 +69,7 @@ function CodeCard({ item, value, sub, now, onOpen }: { item: Item; value: string
         </div>
         <IconButton label="Open item" onClick={onOpen}><ArrowUpRight size={17} /></IconButton>
       </div>
-      <button className="code copyable" style={{ color, textAlign: 'left' }} onClick={() => copy(code, 'Code copied')}
+      <button className="code copyable" style={{ color, textAlign: 'left' }} onClick={() => { void copy(code, 'Code copied'); store.report('item.copied', item) }}
         aria-label={`Copy code for ${displayTitle(item.payload)}`}>{formatCode(code)}</button>
       <div className="foot">
         <span className="bar"><i style={{ width: `${(left / totp.period) * 100}%`, background: color }} /></span>

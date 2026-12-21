@@ -5,10 +5,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AlertTriangle, ChevronRight, Download, FileUp, Globe, Info, KeyRound, LogOut, Mail, Plus, ShieldAlert, ShieldCheck, UserPlus, X } from 'lucide-react'
-import type { InviteResult, OrgDashboard, OrgInvite } from '../lib/api'
+import type { Billing, InviteResult, OrgDashboard, OrgInvite } from '../lib/api'
 import type { OrgRole } from '../crypto/org'
 import type { Person } from '../lib/sharing'
-import { cleanDomain, isManager, mayManage, orgRoleLabel, parseInvites, ROLES, seesPanel } from '../lib/orgs'
+import { cleanDomain, isManager, mayManage, orgRoleLabel, parseInvites, ROLES, seesBilling, seesPanel, seesPeople } from '../lib/orgs'
 import type { NewOrg } from '../lib/orgs'
 import { kitFile } from '../lib/recovery'
 import { useStore } from '../lib/store'
@@ -16,9 +16,11 @@ import type { OrgInfo, OrgMemberView } from '../lib/store'
 import { Button, Confirm, ErrorText, Field, IconButton, Modal, Spinner, Toggle, useCopy, useToast } from '../ui/kit'
 import { Page } from './Page'
 import { Offboard, PeopleToFinish, SecurityTab, usePasswordGate } from './AdminSecurity'
+import { ActivityTab } from './AdminActivity'
+import { BillingTab, PlanNotice } from './AdminBilling'
 import { PersonAccessList, TeamsTab } from './Teams'
 
-type Tab = 'overview' | 'people' | 'teams' | 'security' | 'settings'
+type Tab = 'overview' | 'people' | 'teams' | 'activity' | 'security' | 'billing' | 'settings'
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -35,8 +37,24 @@ export function Admin({ onMenu }: { onMenu: () => void }) {
   const mine = store.orgs.filter((o) => o.status === 'active' && seesPanel(o.role))
   const [chosen, setChosen] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
-  const [tab, setTab] = useState<Tab>('overview')
+  const [picked, setTab] = useState<Tab>('overview')
+  const [billing, setBilling] = useState<{ org: string; now: Billing } | null>(null)
   const org = mine.find((o) => o.id === chosen) ?? mine[0]
+  const plan = org && billing?.org === org.id ? billing.now : null
+  const [planError, setPlanError] = useState<string | null>(null)
+  const orgId = org?.id, pays = !!org && seesBilling(org.role)
+  useEffect(() => {
+    setPlanError(null)
+    if (orgId && pays) store.billing(orgId).then((now) => setBilling({ org: orgId, now })).catch((e: Error) => setPlanError(e.message))
+  }, [store, orgId, pays])
+  const onPlan = useCallback((now: Billing) => setBilling({ org: orgId!, now }), [orgId])
+  const tabs: [Tab, string][] = !org ? [] : [
+    ...(seesPeople(org.role) ? [['overview', 'Overview'], ['people', 'People'], ['teams', 'Teams'], ['activity', 'Activity']] as [Tab, string][] : []),
+    ...(isManager(org.role) ? [['security', 'Security']] as [Tab, string][] : []),
+    ...(pays && plan?.enabled ? [['billing', 'Billing']] as [Tab, string][] : []),
+    ...(isManager(org.role) ? [['settings', 'Settings']] as [Tab, string][] : []),
+  ]
+  const tab = tabs.some(([t]) => t === picked) ? picked : tabs[0]?.[0]
 
   if (creating || !org) {
     return creating
@@ -62,19 +80,26 @@ export function Admin({ onMenu }: { onMenu: () => void }) {
       ) : <OrgBadge name={org.name} logo={org.logo} size={44} />}>
       {org.problem ? <Danger><b>{org.name} can’t be managed right now.</b> {org.problem}</Danger> : null}
       {org.frozen ? <Danger><b>This organisation has no owner.</b> Its last owner deleted their account, so nothing can be changed. Vaults still work. Contact VaultSpec support to name a new owner.</Danger> : null}
-      <div className="segmented" role="group" aria-label="Section" style={{ alignSelf: 'flex-start' }}>
-        {([['overview', 'Overview'], ['people', 'People'], ['teams', 'Teams'], ...(isManager(org.role) ? [['security', 'Security'], ['settings', 'Settings']] : [])] as [Tab, string][]).map(([t, label]) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{label}{t === 'people' && org.waiting ? <span className="badge accent" style={{ height: 18, padding: '0 6px' }}>{org.waiting}</span> : null}</button>
+      {tab !== 'billing' ? <PlanNotice billing={plan} onOpen={() => setTab('billing')} /> : null}
+      {tabs.length > 1 ? <div className="tabs-scroll"><div className="segmented" role="group" aria-label="Section">
+        {tabs.map(([t, label]) => (
+          <button key={t} ref={tab === t ? showTab : undefined} aria-pressed={tab === t} onClick={() => setTab(t)}>{label}{t === 'people' && org.waiting ? <span className="badge accent" style={{ height: 18, padding: '0 6px' }}>{org.waiting}</span> : null}</button>
         ))}
-      </div>
+      </div></div> : null}
       {tab === 'overview' ? <Overview key={org.id} org={org} onOpen={setTab} />
         : tab === 'people' ? <People key={org.id} org={org} />
         : tab === 'teams' ? <TeamsTab key={org.id} org={org} />
+        : tab === 'activity' ? <ActivityTab key={org.id} org={org} />
+        : tab === 'billing' ? <BillingTab key={org.id} org={org} billing={plan} onChange={onPlan} />
+        : !tab ? (plan ? <div className="notice info"><Info size={18} /><span>There’s nothing to pay for {org.name} right now.</span></div> : planError ? <ErrorText>{planError}</ErrorText> : <div className="empty"><Spinner /></div>)
         : tab === 'security' ? <SecurityTab key={org.id} org={org} />
           : <OrgSettings key={org.id} org={org} />}
     </Page>
   )
 }
+
+/** On a phone the tabs don't all fit: brings the chosen one into view. */
+const showTab = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest', inline: 'center' })
 
 function Danger({ children }: { children: ReactNode }) {
   return (

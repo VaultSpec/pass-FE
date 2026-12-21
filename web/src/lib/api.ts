@@ -115,6 +115,34 @@ export interface RemoteOrg {
   policies?: Policies
   /** Why this device gets none of its vaults: "two_step", "second_password" or "app". */
   withheld?: string[]
+  /** From then on its vaults can't be changed, until the plan is paid for (business plan B5). */
+  read_only_at?: string | null
+}
+// Activity and billing (business plan B5)
+export interface OrgEvent {
+  id: number; type: string; actor_id: string | null; actor_email: string | null; target_id: string | null; target_email: string | null
+  detail: Record<string, unknown>; device: string | null; created_at: string
+}
+export interface EventFilter { person?: string; vault?: string; since?: string; until?: string; before?: number; limit?: number }
+/** What only an app sees: vaults sync whole, so the server never knows when an item is opened. */
+export interface ReportedEvent { type: 'item.viewed' | 'item.copied' | 'item.filled' | 'vault.exported'; vault_id: string; item_id?: string }
+export interface BillingDetails { name: string; address: string; country: string; state: string | null; tax_id: string | null }
+export interface Bill {
+  id: string; number: string; paid_at: string; period_start: string | null; period_end: string | null; seats: number; currency: string
+  /** With the taxes in it. Amounts are in paise or cents. */
+  total: number; taxes: { name: string; percent: number; amount: number }[]
+  seller: { name?: string; address?: string; gstin?: string; sac?: string }; buyer: Partial<BillingDetails>
+}
+export interface Billing {
+  /** This server takes payments. If not, nothing ever becomes read-only. */
+  enabled: boolean
+  can_change: boolean; state: 'trial' | 'paying' | 'failed' | 'ending' | 'ended'; people: number
+  /** null: no limit yet. */
+  seats: number | null
+  /** From the next payment, or once the plan at `pay_url` is approved. */
+  next_seats: number | null
+  prices: Record<string, number>; currency: string | null; ends_at: string | null; read_only_at: string | null
+  pay_url: string | null; details: BillingDetails | null; bills: Bill[]
 }
 export interface OrgPerson {
   user_id: string; email: string; role: OrgRole; status: 'waiting' | 'active' | 'suspended'; key_version: number
@@ -416,6 +444,14 @@ export class PassClient {
   personAccess = (org: string, userId: string) => this.call<PersonAccess[]>('GET', `/orgs/${org}/people/${userId}/access`)
   orgPeople = (org: string) => this.call<OrgPerson[]>('GET', `/orgs/${org}/people`)
   orgDashboard = (org: string) => this.call<OrgDashboard>('GET', `/orgs/${org}/dashboard`)
+  orgEvents = (org: string, filter: EventFilter) =>
+    this.call<OrgEvent[]>('GET', `/orgs/${org}/events?${new URLSearchParams(Object.entries(filter).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))}`)
+  reportEvents = (org: string, events: ReportedEvent[]) => this.call('POST', `/orgs/${org}/events`, { events })
+  billing = (org: string) => this.call<Billing>('GET', `/orgs/${org}/billing`)
+  setBillingDetails = (org: string, details: BillingDetails) => this.call<Billing>('PUT', `/orgs/${org}/billing/details`, details)
+  setSeats = (org: string, seats: number) => this.call<Billing>('PUT', `/orgs/${org}/billing/seats`, { seats })
+  billingAction = (org: string, action: 'subscribe' | 'cancel' | 'refresh', body?: { seats: number }) =>
+    this.call<Billing>('POST', `/orgs/${org}/billing/${action}`, body)
   orgInvites = (org: string) => this.call<OrgInvite[]>('GET', `/orgs/${org}/invites`)
   inviteToOrg = (org: string, invites: { email: string; role: OrgRole }[]) =>
     this.call<InviteResult>('POST', `/orgs/${org}/invites`, { invites })

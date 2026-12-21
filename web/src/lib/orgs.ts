@@ -8,6 +8,7 @@ import type { LogEntry, OrgRole, OrgState } from '../crypto/org'
 import type { OrgVaultFields, RemoteOrg } from './api'
 import { grant } from './sharing'
 import type { OrgInfo, VaultInfo } from './store'
+import { isReadOnly } from './billing'
 
 export const ROLES: { role: OrgRole; label: string; hint: string }[] = [
   { role: 'owner', label: 'Owner', hint: 'Manages everyone and everything, and holds the recovery key' },
@@ -23,9 +24,12 @@ export const mayManage = (mine: OrgRole, theirs: OrgRole) =>
   mine === 'owner' || (mine === 'admin' && theirs !== 'owner' && theirs !== 'admin')
 export const isManager = (role: OrgRole) => role === 'owner' || role === 'admin'
 /** Who makes shared work vaults: owners and admins, and everyone if the organisation's policies say so. */
-export const makesVaults = (o: OrgInfo) => !o.frozen && !o.problem && !o.withheld?.length && (isManager(o.role) || o.policies?.create_vaults === 'everyone')
+export const makesVaults = (o: OrgInfo) => !o.frozen && !o.problem && !o.withheld?.length && !isReadOnly(o) && (isManager(o.role) || o.policies?.create_vaults === 'everyone')
 /** Roles the admin panel opens for. */
-export const seesPanel = (role: OrgRole) => isManager(role) || role === 'auditor'
+export const seesPanel = (role: OrgRole) => role !== 'member'
+/** People, teams and the activity log; the billing role only sees the plan. */
+export const seesPeople = (role: OrgRole) => isManager(role) || role === 'auditor'
+export const seesBilling = (role: OrgRole) => isManager(role) || role === 'billing'
 
 /** Personal vaults first, then each organisation's. */
 export function vaultGroups(store: { vaults: VaultInfo[]; orgs: OrgInfo[] }): { org: OrgInfo | null; vaults: VaultInfo[] }[] {

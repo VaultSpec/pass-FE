@@ -11,7 +11,9 @@ import * as V from '../crypto/vsp'
 import * as Org from '../crypto/org'
 import { argon2 } from '../crypto/kdf'
 import { ApiError, cloud, downloadBlob, PassClient, uploadBlob } from './api'
-import type { Account, Departure, DepartureItem, GivenVault, InviteResult, LostAccess, OrgVault, RemoteRecovery, StartAgain, MemberRole, MyOrgInvite, MyTeam, OrgDashboard, OrgInvite, OrgPerson, RemoteInvite, RemoteOrg, RemoteItem, RemoteTeam, PersonAccess, TeamRoute, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
+import { Reporter } from './activity'
+import { isReadOnly } from './billing'
+import type { Account, Billing, BillingDetails, EventFilter, OrgEvent, Departure, DepartureItem, GivenVault, InviteResult, LostAccess, OrgVault, RemoteRecovery, StartAgain, MemberRole, MyOrgInvite, MyTeam, OrgDashboard, OrgInvite, OrgPerson, RemoteInvite, RemoteOrg, RemoteItem, RemoteTeam, PersonAccess, TeamRoute, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
 import * as Orgs from './orgs'
 import * as Recovery from './recovery'
 import { checkGrant, grant, person } from './sharing'
@@ -559,6 +561,7 @@ export class PassStore {
   }
 
   lock() {
+    void this.reporter.flush()
     this.generated = []
     this.accountKey = null
     this.privateKeys = null
@@ -583,6 +586,8 @@ export class PassStore {
   }
 
   async signOut() {
+    await this.reporter.flush()
+    this.reporter.clear()
     try { await this.api.logout() } catch { /* signed out locally anyway */ }
     this.forget()
   }
@@ -748,9 +753,9 @@ export class PassStore {
         const org = rv.org_id ? this.org(rv.org_id) : null, isPrivate = rv.kind === 'private'
         vaults.push({
           id: rv.id, key, epoch, role, name: meta.name?.trim() || 'Vault', icon: meta.icon ?? '',
-          canEdit: role !== 'viewer', canRename: manager, canShare: manager && !isPrivate, isOwner: rv.role === 'owner',
+          canEdit: role !== 'viewer' && !isReadOnly(org), canRename: manager && !isReadOnly(org), canShare: manager && !isPrivate, isOwner: rv.role === 'owner',
           orgId: rv.org_id ?? null, kind: rv.kind ?? null, canLeave: !!rv.wrapped_key && !teams.length && rv.role !== 'owner' && !isPrivate,
-          canDelete: rv.org_id ? !isPrivate && manager && !!org && Orgs.isManager(org.role) : rv.role === 'owner',
+          canDelete: rv.org_id ? !isReadOnly(org) && !isPrivate && manager && !!org && Orgs.isManager(org.role) : rv.role === 'owner',
           addedBy: rv.role === 'owner' ? null : rv.added_by ?? teams[0]?.added_by ?? null, invitesReady: manager ? rv.invites_ready ?? 0 : 0, wrapped,
           isDirect: !!rv.wrapped_key,
           through: teams.map((t) => ({ teamId: t.team_id, role: t.role, name: org?.teams?.find((x) => x.id === t.team_id)?.name ?? 'A team' })),
@@ -859,10 +864,15 @@ export class PassStore {
   private async sealAndSend<T>(vaultId: string, id: string, payload: Payload,
     send: (vault: VaultInfo, data: V.Envelope | Org.ItemV2) => Promise<T>): Promise<{ sent: T; data: V.Envelope | Org.ItemV2 }> {
     return this.withKey({ id: vaultId }, async (vault) => {
-      if (!vault.canEdit) throw new Failure('You can no longer edit this vault. Your edit wasn’t saved.')
+      if (!vault.canEdit) throw new Failure(`${this.whyNot(vault.id, 'You can no longer edit this vault.')} Your edit wasn’t saved.`)
       const data = await sealItem(vault, id, payload, this.personalV2)
-      return { sent: await send(vault, data), data }
+      try { return { sent: await send(vault, data), data } } catch (e) { await this.noticeReadOnly(e, vault.id); throw e }
     })
+  }
+
+  /** The server refused a change because the plan ran out since the last sync: sync, so the vault looks read-only too. */
+  private async noticeReadOnly(e: unknown, vaultId: string) {
+    if (e instanceof ApiError && e.code === 'read_only' && this.vault(vaultId)?.canEdit) await this.syncAfterChange()
   }
 
   /**
@@ -1343,6 +1353,12 @@ export class PassStore {
 
   private orgPins: OrgPins | null = null
 
+  /** Why a vault can't be changed: its organisation hasn't paid, or it's the person's own access. */
+  private whyNot(vaultId: string, otherwise: string): string {
+    const org = this.org(this.vault(vaultId)?.orgId ?? '')
+    return isReadOnly(org) ? `${org!.name}’s vaults are read-only until its plan is paid for.` : otherwise
+  }
+
   org(id: string) { return this.orgs.find((o) => o.id === id) }
 
   private me(): Orgs.Me {
@@ -1454,6 +1470,30 @@ export class PassStore {
     await this.api.answerOrgInvite(invite.id, 'decline')
     this.orgInvites = this.orgInvites.filter((i) => i.id !== invite.id)
     this.changed()
+  }
+
+  /** Tells the organisation a secret of one of its items was shown, copied or filled in; personal vaults are nobody's business. */
+  report(type: 'item.viewed' | 'item.copied' | 'item.filled', item: Pick<Item, 'id' | 'vaultId'>) {
+    const org = this.vault(item.vaultId)?.orgId
+    if (org) this.reporter.add(org, { type, vault_id: item.vaultId, item_id: item.id })
+  }
+  reportExport(vaults: VaultInfo[]) {
+    for (const v of vaults) if (v.orgId) this.reporter.add(v.orgId, { type: 'vault.exported', vault_id: v.id })
+    return this.reporter.flush()
+  }
+  private reporter = new Reporter((org, events) => this.api.reportEvents(org, events))
+  orgEvents(orgId: string, filter: EventFilter): Promise<OrgEvent[]> { return this.api.orgEvents(orgId, filter) }
+
+  billing(orgId: string): Promise<Billing> { return this.api.billing(orgId) }
+  setBillingDetails(orgId: string, details: BillingDetails): Promise<Billing> { return this.api.setBillingDetails(orgId, details) }
+  async setSeats(orgId: string, seats: number): Promise<Billing> { return this.billed(orgId, await this.api.setSeats(orgId, seats)) }
+  async billingAction(orgId: string, action: 'subscribe' | 'cancel' | 'refresh', seats?: number): Promise<Billing> {
+    return this.billed(orgId, await this.api.billingAction(orgId, action, seats ? { seats } : undefined))
+  }
+  /** Paying opens the vaults for changes again, so don't wait for the next sync. */
+  private async billed(orgId: string, b: Billing): Promise<Billing> {
+    if ((this.org(orgId)?.read_only_at ?? null) !== b.read_only_at) await this.syncAfterChange()
+    return b
   }
 
   orgDashboard(orgId: string): Promise<OrgDashboard> { return this.api.orgDashboard(orgId) }
@@ -1737,6 +1777,7 @@ export class PassStore {
       for (const file of newFiles) uploaded.push(await this.upload(file, vaultId, id))
     } catch (e) {
       await this.discard(uploaded, vaultId)
+      await this.noticeReadOnly(e, vaultId)
       throw e
     }
     let final = payload
@@ -1766,10 +1807,11 @@ export class PassStore {
   }
 
   async remove(item: Item) {
-    if (!this.vault(item.vaultId)?.canEdit) throw new Failure('You can view this vault but not change it.')
+    if (!this.vault(item.vaultId)?.canEdit) throw new Failure(this.whyNot(item.vaultId, 'You can view this vault but not change it.'))
     try {
       await this.api.deleteItem(item.vaultId, item.id, item.version)
     } catch (e) {
+      await this.noticeReadOnly(e, item.vaultId)
       if (!(e instanceof ApiError && e.code === 'not_found')) throw e
     }
     this.remoteItems.delete(item.id)
@@ -1784,7 +1826,7 @@ export class PassStore {
   async move(item: Item, toVault: string): Promise<Item> {
     const target = this.vault(toVault)
     if (!target?.canEdit) throw new Failure('Choose a vault you can edit.')
-    if (!this.vault(item.vaultId)?.canEdit) throw new Failure('You can view this vault but not change it.')
+    if (!this.vault(item.vaultId)?.canEdit) throw new Failure(this.whyNot(item.vaultId, 'You can view this vault but not change it.'))
     const newId = V.uuid()
     const { sent: remote, data } = await this.sealAndSend(toVault, newId, item.payload,
       (v, sealed) => this.api.moveItem(item.vaultId, item.id, item.version, toVault, newId, sealed, v.epoch))

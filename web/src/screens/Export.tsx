@@ -51,6 +51,7 @@ export function ExportPage({ onMenu }: { onMenu: () => void }) {
       const { blob, name } = await buildExport(format, vaults, items, (i, f) => store.openFile(i, f),
         (done, total) => setProgress(`Decrypting files ${done} of ${total}…`), encrypted ? filePassword : undefined)
       saveBlob(blob, name)
+      void store.reportExport(vaults)
       toast('Export downloaded')
       setConfirming(false); setPassword(''); setFilePassword(''); setFilePassword2('')
     } catch (e) {
