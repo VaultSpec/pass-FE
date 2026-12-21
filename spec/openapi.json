@@ -95,7 +95,7 @@
           "auth"
         ],
         "summary": "Refresh",
-        "description": "Swaps a refresh token for a new pair. Reusing an old token revokes the session (it was stolen).",
+        "description": "Swaps a refresh token for a new pair. Reusing a replaced token revokes the session (it was stolen), except\nright after the swap, when the device most likely never got the answer.",
         "operationId": "refresh_auth_refresh_post",
         "requestBody": {
           "content": {
@@ -262,6 +262,46 @@
         ]
       }
     },
+    "/auth/second-password/reset": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Reset Second Password",
+        "description": "Forgot the second password: replace it from a device where the vault is open. There is no email\nreset, because the second password seals the vault and the server never sees it. This needs:\n- this device's session;\n- the account password, checked with VaultSpec Cloud for the same account;\n- a signature by the account's keys over the new credentials, which only a device holding the\n  private keys (an open vault) can make, so a stolen session and password can't lock the owner out.\nOther devices are signed out and the account's address is told.",
+        "operationId": "reset_second_password_auth_second_password_reset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetUnlockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/auth/recover/start": {
       "post": {
         "tags": [
@@ -384,6 +424,41 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/auth/cloud/delete": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Delete With Cloud Account",
+        "description": "VaultSpec Cloud calls this while it deletes an account whose owner confirmed by an emailed link\n(vaultspec.me/delete-account): the same erasure as DELETE /auth/account, without the vault password, which\nthe owner may have lost. The token is a Cloud deletion token, not a sign-in one. No Pass account: nothing to do.",
+        "operationId": "delete_with_cloud_account_auth_cloud_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloudDeletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/auth/keys/{user_id}": {
@@ -682,6 +757,7 @@
           "vaults"
         ],
         "summary": "List Members",
+        "description": "Members, with the grant signatures their apps check. Admins also see open invitations.",
         "operationId": "list_members_vaults__vault_id__members_get",
         "security": [
           {
@@ -706,11 +782,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/MemberOut"
-                  },
-                  "title": "Response List Members Vaults  Vault Id  Members Get"
+                  "$ref": "#/components/schemas/MembersOut"
                 }
               }
             }
@@ -793,6 +865,7 @@
           "vaults"
         ],
         "summary": "Update Member",
+        "description": "A new role needs a new grant signature; without one, the member's apps show the grant as unverified.",
         "operationId": "update_member_vaults__vault_id__members__user_id__patch",
         "security": [
           {
@@ -861,7 +934,7 @@
           "vaults"
         ],
         "summary": "Remove Member",
-        "description": "Admins remove others; anyone but the owner can leave. Clients should then rotate the vault key.",
+        "description": "Admins remove others; anyone but the owner can leave. The server stops sending them the vault at once, and\ntheir apps delete their copy on the next sync. Changing the vault's key comes with business plan B3.",
         "operationId": "remove_member_vaults__vault_id__members__user_id__delete",
         "security": [
           {
@@ -907,13 +980,123 @@
         }
       }
     },
+    "/vaults/{vault_id}/invites": {
+      "post": {
+        "tags": [
+          "vaults"
+        ],
+        "summary": "Invite",
+        "description": "Invites someone who hasn't set up Pass. Nothing secret is stored: once they have keys, an admin's app sees the\ninvitation with their user_id (GET members, or invites_ready in /sync), checks their keys and adds them.",
+        "operationId": "invite_vaults__vault_id__invites_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "vault_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Vault Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vaults/{vault_id}/invites/{invite_id}": {
+      "delete": {
+        "tags": [
+          "vaults"
+        ],
+        "summary": "Cancel Invite",
+        "operationId": "cancel_invite_vaults__vault_id__invites__invite_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "vault_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Vault Id"
+            }
+          },
+          {
+            "name": "invite_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invite Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/vaults/{vault_id}/items/{item_id}": {
       "put": {
         "tags": [
           "vaults"
         ],
         "summary": "Put Item",
-        "description": "Creates (expected_version 0) or updates an item. A stale version gets 409 with the current one.",
+        "description": "Creates (expected_version 0) or updates an item. A stale version gets 409 version_conflict with the current one;\nan item sealed with an old vault key gets 409 key_changed.",
         "operationId": "put_item_vaults__vault_id__items__item_id__put",
         "security": [
           {
@@ -1496,6 +1679,16 @@
           },
           "wrapped_key": {
             "$ref": "#/components/schemas/WrappedKey"
+          },
+          "grant_signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Signature"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -1564,6 +1757,23 @@
         ],
         "title": "ChangePasswordRequest",
         "description": "Re-seals accountKey under a new unlock password: the new Cloud account password\n(unlock_mode \"account\") or a second password (\"second_password\")."
+      },
+      "CloudDeletionRequest": {
+        "properties": {
+          "cloud_token": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 20,
+            "title": "Cloud Token"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cloud_token"
+        ],
+        "title": "CloudDeletionRequest",
+        "description": "A deletion token from VaultSpec Cloud, sent while it deletes the account behind it."
       },
       "CloudSignInRequest": {
         "properties": {
@@ -1769,6 +1979,104 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "InviteOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "editor",
+              "admin"
+            ],
+            "title": "Role"
+          },
+          "invited_by": {
+            "type": "string",
+            "title": "Invited By"
+          },
+          "expires_at": {
+            "type": "string",
+            "title": "Expires At"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "role",
+          "invited_by",
+          "expires_at"
+        ],
+        "title": "InviteOut"
+      },
+      "InviteRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "viewer",
+              "editor",
+              "admin"
+            ],
+            "title": "Role"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "role"
+        ],
+        "title": "InviteRequest",
+        "description": "For someone who hasn't set up Pass: they're emailed, and the vault is shared once they have keys."
+      },
+      "ItemKeyEnvelope": {
+        "properties": {
+          "n": {
+            "type": "string",
+            "maxLength": 8192,
+            "pattern": "^[A-Za-z0-9_-]*$",
+            "title": "N"
+          },
+          "c": {
+            "type": "string",
+            "maxLength": 8192,
+            "pattern": "^[A-Za-z0-9_-]*$",
+            "title": "C"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "n",
+          "c"
+        ],
+        "title": "ItemKeyEnvelope"
+      },
       "ItemOut": {
         "properties": {
           "id": {
@@ -1819,6 +2127,47 @@
           "updated_at"
         ],
         "title": "ItemOut"
+      },
+      "ItemV2": {
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 2,
+            "title": "V"
+          },
+          "e": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "E"
+          },
+          "k": {
+            "$ref": "#/components/schemas/ItemKeyEnvelope"
+          },
+          "n": {
+            "type": "string",
+            "maxLength": 8192,
+            "pattern": "^[A-Za-z0-9_-]*$",
+            "title": "N"
+          },
+          "c": {
+            "type": "string",
+            "maxLength": 200000,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "C"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "v",
+          "e",
+          "k",
+          "n",
+          "c"
+        ],
+        "title": "ItemV2",
+        "description": "A version 2 item (protocol \u00a78.2): its own key `k`, sealed with the vault key of epoch `e`."
       },
       "Kdf": {
         "properties": {
@@ -1894,6 +2243,18 @@
           "added_by": {
             "type": "string",
             "title": "Added By"
+          },
+          "grant_signature": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Signature"
           }
         },
         "type": "object",
@@ -1904,6 +2265,30 @@
           "added_by"
         ],
         "title": "MemberOut"
+      },
+      "MembersOut": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberOut"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "invites": {
+            "items": {
+              "$ref": "#/components/schemas/InviteOut"
+            },
+            "type": "array",
+            "title": "Invites"
+          }
+        },
+        "type": "object",
+        "required": [
+          "members",
+          "invites"
+        ],
+        "title": "MembersOut"
       },
       "MoveItemRequest": {
         "properties": {
@@ -1923,7 +2308,29 @@
             "title": "To Item Id"
           },
           "data": {
-            "$ref": "#/components/schemas/Envelope"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "$ref": "#/components/schemas/ItemV2"
+              }
+            ],
+            "title": "Data",
+            "discriminator": {
+              "propertyName": "v",
+              "mapping": {
+                "1": "#/components/schemas/Envelope",
+                "2": "#/components/schemas/ItemV2"
+              }
+            }
+          },
+          "to_key_epoch": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "To Key Epoch",
+            "default": 1
           }
         },
         "additionalProperties": false,
@@ -1997,12 +2404,34 @@
       "PutItemRequest": {
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/Envelope"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              {
+                "$ref": "#/components/schemas/ItemV2"
+              }
+            ],
+            "title": "Data",
+            "discriminator": {
+              "propertyName": "v",
+              "mapping": {
+                "1": "#/components/schemas/Envelope",
+                "2": "#/components/schemas/ItemV2"
+              }
+            }
           },
           "expected_version": {
             "type": "integer",
             "minimum": 0.0,
             "title": "Expected Version"
+          },
+          "key_epoch": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Key Epoch",
+            "default": 1
           }
         },
         "additionalProperties": false,
@@ -2117,6 +2546,47 @@
           "refresh_token"
         ],
         "title": "RefreshRequest"
+      },
+      "ResetUnlockRequest": {
+        "properties": {
+          "cloud_token": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Cloud Token"
+          },
+          "account_password": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Account Password"
+          },
+          "new": {
+            "$ref": "#/components/schemas/Credentials"
+          },
+          "unlock_mode": {
+            "type": "string",
+            "enum": [
+              "account",
+              "second_password"
+            ],
+            "title": "Unlock Mode",
+            "default": "second_password"
+          },
+          "signature": {
+            "$ref": "#/components/schemas/Signature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cloud_token",
+          "account_password",
+          "new",
+          "signature"
+        ],
+        "title": "ResetUnlockRequest",
+        "description": "Replaces a forgotten second password from a device where the vault is open. Needs the account\npassword (checked with Cloud) and a signature by the account's keys over the new credentials."
       },
       "RotateKeysRequest": {
         "properties": {
@@ -2374,6 +2844,16 @@
               "admin"
             ],
             "title": "Role"
+          },
+          "grant_signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Signature"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -2549,6 +3029,39 @@
           "deleted": {
             "type": "boolean",
             "title": "Deleted"
+          },
+          "key_epoch": {
+            "type": "integer",
+            "title": "Key Epoch",
+            "default": 1
+          },
+          "added_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By"
+          },
+          "grant_signature": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Signature"
+          },
+          "invites_ready": {
+            "type": "integer",
+            "title": "Invites Ready",
+            "default": 0
           }
         },
         "type": "object",

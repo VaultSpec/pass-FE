@@ -5,6 +5,7 @@
  * A deployment can point these at the real hosts with VITE_PASS_API / VITE_CLOUD_API.
  */
 import type { Envelope, KeysJSON, Kdf, Registration, Signature, WrappedKey } from '../crypto/vsp'
+import type { ItemV2 } from '../crypto/org'
 
 export const PASS_API = import.meta.env.VITE_PASS_API ?? '/pass'
 export const CLOUD_API = import.meta.env.VITE_CLOUD_API ?? '/cloud'
@@ -50,12 +51,24 @@ export interface RemoteVault {
   wrapped_key: WrappedKey | null
   revision: number
   deleted: boolean
+  /** The vault key's version (protocol §8.1); 1 until it's first changed. */
+  key_epoch?: number
+  /** Who gave you access, and their signature over the grant (§8.3). Missing from older apps' shares. */
+  added_by?: string | null
+  grant_signature?: Signature | null
+  /** Admins only: invited people who now have Pass and are waiting for the vault key. */
+  invites_ready?: number
 }
+
+export type MemberRole = 'viewer' | 'editor' | 'admin'
+export interface RemoteMember { user_id: string; email: string; role: RemoteVault['role']; added_by: string; grant_signature: Signature | null }
+export interface RemoteInvite { id: string; email: string; role: MemberRole; invited_by: string; expires_at: string; user_id: string | null }
+export interface UserKeys { user_id: string; email: string; public_keys: KeysJSON; public_keys_signature: Signature; key_version: number }
 
 export interface RemoteItem {
   id: string
   vault_id: string
-  data: Envelope | null
+  data: Envelope | ItemV2 | null
   version: number
   revision: number
   deleted: boolean
@@ -228,13 +241,25 @@ export class PassClient {
     this.call<RemoteVault>('POST', '/vaults', { id, metadata, wrapped_key: wrapped })
   updateVault = (id: string, metadata: Envelope) => this.call<RemoteVault>('PATCH', `/vaults/${id}`, { metadata })
   deleteVault = (id: string) => this.call('DELETE', `/vaults/${id}`)
-  putItem = (vault: string, item: string, data: Envelope, expectedVersion: number) =>
-    this.call<RemoteItem>('PUT', `/vaults/${vault}/items/${item}`, { data, expected_version: expectedVersion })
+  putItem = (vault: string, item: string, data: Envelope | ItemV2, expectedVersion: number, keyEpoch = 1) =>
+    this.call<RemoteItem>('PUT', `/vaults/${vault}/items/${item}`, { data, expected_version: expectedVersion, key_epoch: keyEpoch })
   deleteItem = (vault: string, item: string, expectedVersion: number) =>
     this.call('DELETE', `/vaults/${vault}/items/${item}?expected_version=${expectedVersion}`)
-  moveItem = (vault: string, item: string, expectedVersion: number, toVault: string, toItem: string, data: Envelope) =>
+  moveItem = (vault: string, item: string, expectedVersion: number, toVault: string, toItem: string, data: Envelope | ItemV2, toKeyEpoch = 1) =>
     this.call<RemoteItem>('POST', `/vaults/${vault}/items/${item}/move`,
-      { expected_version: expectedVersion, to_vault_id: toVault, to_item_id: toItem, data })
+      { expected_version: expectedVersion, to_vault_id: toVault, to_item_id: toItem, data, to_key_epoch: toKeyEpoch })
+
+  // Sharing (api.md "Sharing")
+  lookup = (email: string) => this.call<UserKeys>('POST', '/users/lookup', { email })
+  userKeys = (userId: string) => this.call<UserKeys>('GET', `/auth/keys/${userId}`)
+  members = (vault: string) => this.call<{ members: RemoteMember[]; invites: RemoteInvite[] }>('GET', `/vaults/${vault}/members`)
+  addMember = (vault: string, body: { user_id: string; role: MemberRole; wrapped_key: WrappedKey; grant_signature: Signature }) =>
+    this.call('POST', `/vaults/${vault}/members`, body)
+  updateMember = (vault: string, userId: string, role: MemberRole, grantSignature: Signature) =>
+    this.call('PATCH', `/vaults/${vault}/members/${userId}`, { role, grant_signature: grantSignature })
+  removeMember = (vault: string, userId: string) => this.call('DELETE', `/vaults/${vault}/members/${userId}`)
+  invite = (vault: string, email: string, role: MemberRole) => this.call<RemoteInvite>('POST', `/vaults/${vault}/invites`, { email, role })
+  cancelInvite = (vault: string, id: string) => this.call('DELETE', `/vaults/${vault}/invites/${id}`)
 
   newAttachment = (vault: string, item: string, id: string, size: number) =>
     this.call<{ id: string; upload_url: string; upload_headers: Record<string, string> }>(

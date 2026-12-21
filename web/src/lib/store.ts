@@ -8,9 +8,12 @@
  */
 import { useSyncExternalStore } from 'react'
 import * as V from '../crypto/vsp'
+import * as Org from '../crypto/org'
 import { argon2 } from '../crypto/kdf'
 import { ApiError, cloud, downloadBlob, PassClient, uploadBlob } from './api'
-import type { Account, RemoteItem, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
+import type { Account, MemberRole, RemoteInvite, RemoteItem, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
+import { checkGrant, grant, person } from './sharing'
+import type { GrantStatus, KeyPins, Person } from './sharing'
 import type { Attachment, Payload } from './items'
 
 export type Role = RemoteVault['role']
@@ -21,10 +24,34 @@ export interface VaultInfo {
   icon: string
   role: Role
   key: Uint8Array
+  /** The vault key's version (protocol §8.1). */
+  epoch: number
   canEdit: boolean
   canRename: boolean
+  /** Admins and the owner add, change and remove members. */
+  canShare: boolean
   isOwner: boolean
+  /** Who gave you access; null for your own vaults. */
+  addedBy: string | null
+  /** Invited people who now have Pass and are waiting for you to share the key. */
+  invitesReady: number
+  /** What the key was unwrapped from: a new wrapped key (a key change, B3) means unwrapping again. */
+  wrapped: string
 }
+
+export interface MemberView {
+  userId: string
+  email: string
+  role: Role
+  isMe: boolean
+  addedByEmail: string | null
+  /** null while their keys couldn't be fetched. */
+  person: Person | null
+  /** Whether whoever added them signed this role for this key. The owner has no grant. */
+  grant: GrantStatus | 'owner'
+}
+
+export interface Members { members: MemberView[]; invites: RemoteInvite[] }
 
 export interface Item {
   id: string
@@ -32,6 +59,8 @@ export interface Item {
   version: number
   updatedAt: string
   payload: Payload
+  /** The vault key version it was opened with; a key change re-opens it. */
+  epoch?: number
 }
 
 export interface NewFile { id: string; name: string; mime: string; data: Uint8Array }
@@ -52,6 +81,8 @@ const REMEMBER_KEY = 'vsp.web.remember'
 /** Generated passwords, sealed with a key derived from the account key: this browser only, readable only while unlocked. */
 const GENERATED_KEY = (userId: string) => `vsp.web.generated.${userId}`
 const GENERATED_AAD = 'vsp:web:generated-passwords'
+const PINS_AAD = 'vsp:web:key-pins'
+const PINS_KEY = (userId: string) => `vsp.web.pins.${userId}`
 const GENERATED_MAX = 50
 const GENERATED_DAYS = 30
 
@@ -119,6 +150,24 @@ function saveSaved(host: StoreHost, value: Saved | null, remember: boolean) {
 }
 
 export class Failure extends Error {}
+
+const KEY_CHANGED = 'This vault’s key changed on another device. Update VaultSpec Pass, then try again.'
+
+/** Version 1 items are sealed with the vault key; version 2 items (protocol §8.2) carry their own key. */
+async function openItem(vault: VaultInfo, id: string, data: V.Envelope | Org.ItemV2): Promise<Payload> {
+  if (data.v === 2) {
+    const d = data as Org.ItemV2
+    if (d.e !== vault.epoch) throw new Error('sealed with another key version')
+    return JSON.parse(V.fromUtf8(await Org.openItem(vault.key, d.e, vault.id, id, d))) as Payload
+  }
+  return V.decryptJSON<Payload>(vault.key, data as V.Envelope, V.AAD.item(vault.id, id))
+}
+
+/** Writing version 2 items waits until B3; until then a vault whose key changed can only be read here. */
+async function sealItem(vault: VaultInfo, id: string, payload: Payload): Promise<V.Envelope> {
+  if (vault.epoch !== 1) throw new Failure(KEY_CHANGED)
+  return V.encryptJSON(vault.key, payload, V.AAD.item(vault.id, id))
+}
 
 export class PassStore {
   phase: Phase = { name: 'signIn' }
@@ -431,6 +480,8 @@ export class PassStore {
     this.items = []
     this.remoteItems.clear()
     this.remoteVaults.clear()
+    this.pins = null
+    this.keyCache.clear()
     this.revision = 0
     this.pending = {}
     if (this.account) this.phase = { name: 'unlock', mode: this.account.unlock_mode, previous: false }
@@ -541,11 +592,16 @@ export class PassStore {
     const vaults: VaultInfo[] = []
     for (const rv of this.remoteVaults.values()) {
       try {
-        const key = known.get(rv.id)?.key ?? await V.unwrapVaultKey(priv, rv.wrapped_key!, rv.id, account.user_id)
+        // Reuse a key only if it came from the same wrapped key: when a vault's key changes (B3), unwrap again
+        const wrapped = `${rv.key_epoch ?? 1}:${rv.wrapped_key!.kem}:${rv.wrapped_key!.c}`
+        const cached = known.get(rv.id)
+        const key = cached?.wrapped === wrapped ? cached.key : await V.unwrapVaultKey(priv, rv.wrapped_key!, rv.id, account.user_id)
         const meta = rv.metadata ? await V.decryptJSON<{ name?: string; icon?: string }>(key, rv.metadata, V.AAD.vault(rv.id)) : {}
+        const manager = rv.role === 'owner' || rv.role === 'admin'
         vaults.push({
-          id: rv.id, key, role: rv.role, name: meta.name?.trim() || 'Vault', icon: meta.icon ?? '',
-          canEdit: rv.role !== 'viewer', canRename: rv.role === 'owner' || rv.role === 'admin', isOwner: rv.role === 'owner',
+          id: rv.id, key, epoch: rv.key_epoch ?? 1, role: rv.role, name: meta.name?.trim() || 'Vault', icon: meta.icon ?? '',
+          canEdit: rv.role !== 'viewer', canRename: manager, canShare: manager, isOwner: rv.role === 'owner',
+          addedBy: rv.role === 'owner' ? null : rv.added_by ?? null, invitesReady: manager ? rv.invites_ready ?? 0 : 0, wrapped,
         })
       } catch { /* a vault we can't open is skipped */ }
     }
@@ -557,10 +613,10 @@ export class PassStore {
       const vault = byId.get(ri.vault_id)
       if (!vault || !ri.data) return
       const prev = previous.get(ri.id)
-      if (prev && prev.version === ri.version && prev.vaultId === ri.vault_id) { items.push(prev); return }
+      if (prev && prev.version === ri.version && prev.vaultId === ri.vault_id && prev.epoch === vault.epoch) { items.push(prev); return }
       try {
-        const payload = await V.decryptJSON<Payload>(vault.key, ri.data, V.AAD.item(ri.vault_id, ri.id))
-        items.push({ id: ri.id, vaultId: ri.vault_id, version: ri.version, updatedAt: ri.updated_at, payload })
+        const payload = await openItem(vault, ri.id, ri.data)
+        items.push({ id: ri.id, vaultId: ri.vault_id, version: ri.version, updatedAt: ri.updated_at, payload, epoch: vault.epoch })
       } catch { /* skipped */ }
     }))
     this.vaults = vaults
@@ -590,7 +646,7 @@ export class PassStore {
     const metadata = await V.encryptJSON(key, { name: name.trim() || 'Vault', icon }, V.AAD.vault(id))
     const wrapped = await V.wrapVaultKey(V.unb64(account.public_keys.xwing), key, id, account.user_id)
     const rv = await this.api.createVault(id, metadata, wrapped)
-    this.remoteVaults.set(id, { ...rv, metadata, wrapped_key: wrapped, role: 'owner', deleted: false })
+    this.remoteVaults.set(id, { ...rv, metadata, wrapped_key: wrapped, role: 'owner', deleted: false, key_epoch: 1 })
     await this.rebuild()
     this.changed()
     return id
@@ -617,11 +673,162 @@ export class PassStore {
     this.changed()
   }
 
+  // ─── Sharing (api.md "Sharing") ────────────────────────────────────────────
+
+  private pins: KeyPins | null = null
+  private keyCache = new Map<string, Promise<Person>>()
+
+  /** This device's memory of everyone's keys, sealed with the account key so it can't be swapped quietly. */
+  private async loadPins(): Promise<KeyPins> {
+    if (this.pins) return this.pins
+    const raw = this.account ? this.host.local?.getItem(PINS_KEY(this.account.user_id)) : null
+    try {
+      this.pins = raw ? await V.decryptJSON<KeyPins>(V.hkdf(this.accountKey!, PINS_AAD), JSON.parse(raw), PINS_AAD) : {}
+    } catch { this.pins = {} }
+    return this.pins
+  }
+
+  private async pin(p: Person) {
+    const pins = await this.loadPins()
+    pins[p.userId] = { hash: p.keyHash, email: p.email }
+    const sealed = await V.encryptJSON(V.hkdf(this.accountKey!, PINS_AAD), pins, PINS_AAD)
+    try { this.host.local?.setItem(PINS_KEY(this.account!.user_id), JSON.stringify(sealed)) } catch { /* storage blocked */ }
+    this.keyCache.delete(p.userId)
+  }
+
+  /** Someone's keys, checked; cached for this session. */
+  private keysOf(userId: string): Promise<Person> {
+    let found = this.keyCache.get(userId)
+    if (!found) {
+      found = (async () => person(await this.api.userKeys(userId), await this.loadPins()))()
+      found.catch(() => this.keyCache.delete(userId))
+      this.keyCache.set(userId, found)
+    }
+    return found
+  }
+
+  /** Your own fingerprint, to read out when someone compares. */
+  get myFingerprint() { return this.fingerprint }
+
+  /** Finds someone to share with. null: no Pass account uses that email, so offer an invitation. */
+  async findPerson(email: string): Promise<Person | null> {
+    try {
+      const found = person(await this.api.lookup(email.trim()), await this.loadPins())
+      if (found.userId === this.account?.user_id) throw new Failure('That’s you. Enter someone else’s email.')
+      return found
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'not_found') return null
+      throw e
+    }
+  }
+
+  async members(vault: VaultInfo): Promise<Members> {
+    const r = await this.api.members(vault.id)
+    const emails = new Map(r.members.map((m) => [m.user_id, m.email]))
+    const members = await Promise.all(r.members.map(async (m): Promise<MemberView> => {
+      const found = await this.keysOf(m.user_id).catch(() => null)
+      let status: MemberView['grant'] = 'owner'
+      if (m.role !== 'owner') {
+        const signer = await this.keysOf(m.added_by).catch(() => null)
+        status = !signer || !found ? 'unverified' : checkGrant(m.grant_signature, signer.keys, vault.key,
+          { orgId: null, vaultId: vault.id, epoch: vault.epoch, kind: 'user', recipientId: m.user_id, role: m.role, signerId: m.added_by },
+          found.keyVersion)
+      }
+      return {
+        userId: m.user_id, email: m.email, role: m.role, isMe: m.user_id === this.account?.user_id,
+        addedByEmail: m.role === 'owner' ? null : emails.get(m.added_by) ?? null, person: found, grant: status,
+      }
+    }))
+    return { members, invites: r.invites }
+  }
+
+  /**
+   * Shares the vault: wraps its key for their checked X-Wing key and signs the grant. A key that changed since
+   * this device last saw it needs `keyChecked` (they compared fingerprints) first.
+   */
+  async share(vault: VaultInfo, to: Person, role: MemberRole, keyChecked = false) {
+    const priv = this.privateKeys, account = this.account
+    if (!priv || !account) throw new Failure('Unlock first.')
+    if (!vault.canShare) throw new Failure('Only the vault’s owner and admins can share it.')
+    if (to.keyStatus === 'changed' && !keyChecked) throw new Failure('Their key changed. Compare fingerprints before sharing.')
+    const wrapped = await V.wrapVaultKey(to.keys.xwing, vault.key, vault.id, to.userId)
+    const signature = V.sign(priv, Org.grantMessage(grant(vault.id, vault.epoch, to, role, account.user_id), vault.key))
+    try {
+      await this.api.addMember(vault.id, { user_id: to.userId, role, wrapped_key: wrapped, grant_signature: signature })
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'exists') throw new Failure(`${to.email} already has access.`)
+      throw e
+    }
+    await this.pin(to)
+    await this.sync()
+  }
+
+  async changeRole(vault: VaultInfo, member: MemberView, role: MemberRole) {
+    const priv = this.privateKeys, account = this.account
+    if (!priv || !account) throw new Failure('Unlock first.')
+    const to = member.person ?? await this.keysOf(member.userId)
+    const signature = V.sign(priv, Org.grantMessage(grant(vault.id, vault.epoch, to, role, account.user_id), vault.key))
+    await this.api.updateMember(vault.id, member.userId, role, signature)
+    await this.sync()
+  }
+
+  /** The server stops sending them the vault; their apps delete it on the next sync. */
+  async removeMember(vault: VaultInfo, member: MemberView) {
+    await this.api.removeMember(vault.id, member.userId)
+    await this.sync()
+  }
+
+  /** Leaves a vault someone shared with you. It's deleted from this device at once. */
+  async leave(vault: VaultInfo) {
+    if (vault.isOwner) throw new Failure('You own this vault. Delete it instead.')
+    await this.api.removeMember(vault.id, this.account!.user_id)
+    this.remoteVaults.delete(vault.id)
+    for (const [id, it] of this.remoteItems) if (it.vault_id === vault.id) this.remoteItems.delete(id)
+    if (this.selectedVault === vault.id) this.selectVault(null)
+    await this.rebuild()
+    this.changed()
+  }
+
+  async invite(vault: VaultInfo, email: string, role: MemberRole) {
+    try {
+      return await this.api.invite(vault.id, email.trim(), role)
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'exists') throw new Failure('They already use VaultSpec Pass. Share with them directly.')
+      throw e
+    }
+  }
+
+  async cancelInvite(vault: VaultInfo, invite: RemoteInvite) { await this.api.cancelInvite(vault.id, invite.id) }
+
+  /** Someone you invited set up Pass: fetch their keys so you can compare fingerprints and share. */
+  async invitedPerson(invite: RemoteInvite): Promise<Person> {
+    if (!invite.user_id) throw new Failure('They haven’t set up VaultSpec Pass yet.')
+    return this.keysOf(invite.user_id)
+  }
+
+  /** Checks the grant that gave you a shared vault: who signed it, for this key and your role. */
+  async myGrant(vault: VaultInfo): Promise<{ by: Person | null; status: GrantStatus }> {
+    const rv = this.remoteVaults.get(vault.id)
+    if (!rv || vault.isOwner || !rv.added_by) return { by: null, status: 'unverified' }
+    const by = await this.keysOf(rv.added_by).catch(() => null)
+    if (!by) return { by: null, status: 'unverified' }
+    return {
+      by,
+      status: checkGrant(rv.grant_signature, by.keys, vault.key,
+        { orgId: null, vaultId: vault.id, epoch: vault.epoch, kind: 'user', recipientId: this.account!.user_id, role: vault.role, signerId: rv.added_by },
+        this.account!.key_version),
+    }
+  }
+
+  /** You compared fingerprints with them and they match: remember this key. */
+  async trust(p: Person) { await this.pin(p) }
+
   // ─── Items ─────────────────────────────────────────────────────────────────
 
   private applyItem(remote: RemoteItem, payload: Payload) {
     this.remoteItems.set(remote.id, remote)
-    const item: Item = { id: remote.id, vaultId: remote.vault_id, version: remote.version, updatedAt: remote.updated_at, payload }
+    const epoch = this.vault(remote.vault_id)?.epoch ?? 1
+    const item: Item = { id: remote.id, vaultId: remote.vault_id, version: remote.version, updatedAt: remote.updated_at, payload, epoch }
     this.items = [...this.items.filter((i) => i.id !== remote.id), item]
     this.changed()
     return item
@@ -630,6 +837,7 @@ export class PassStore {
   async save(payload: Payload, existing: Item | null, vaultId: string, newFiles: NewFile[] = [], removed: Attachment[] = []): Promise<Item> {
     const vault = this.vault(vaultId)
     if (!vault?.canEdit) throw new Failure('Choose a vault you can edit.')
+    if (vault.epoch !== 1) throw new Failure(KEY_CHANGED)   // before uploading any files
     const id = existing?.id ?? V.uuid()
     const uploaded: Attachment[] = []
     try {
@@ -645,8 +853,8 @@ export class PassStore {
       if (!final.attachments!.length) delete final.attachments
     }
     try {
-      const data = await V.encryptJSON(vault.key, final, V.AAD.item(vaultId, id))
-      const remote = await this.api.putItem(vaultId, id, data, existing?.version ?? 0)
+      const data = await sealItem(vault, id, final)
+      const remote = await this.api.putItem(vaultId, id, data, existing?.version ?? 0, vault.epoch)
       const item = this.applyItem({ ...remote, data }, final)
       await this.discard(removed, vaultId)
       return item
@@ -656,11 +864,16 @@ export class PassStore {
         await this.sync()
         throw new Failure('This item changed on another device. Your edit wasn’t saved; review the latest version and try again.')
       }
+      if (e instanceof ApiError && (e.code === 'key_changed' || e.code === 'forbidden' || e.code === 'not_found')) {
+        await this.sync()
+        throw new Failure(e.code === 'key_changed' ? KEY_CHANGED : 'You can no longer edit this vault. Your edit wasn’t saved.')
+      }
       throw e
     }
   }
 
   async remove(item: Item) {
+    if (!this.vault(item.vaultId)?.canEdit) throw new Failure('You can view this vault but not change it.')
     try {
       await this.api.deleteItem(item.vaultId, item.id, item.version)
     } catch (e) {
@@ -678,9 +891,16 @@ export class PassStore {
   async move(item: Item, toVault: string): Promise<Item> {
     const target = this.vault(toVault)
     if (!target?.canEdit) throw new Failure('Choose a vault you can edit.')
+    if (!this.vault(item.vaultId)?.canEdit) throw new Failure('You can view this vault but not change it.')
     const newId = V.uuid()
-    const data = await V.encryptJSON(target.key, item.payload, V.AAD.item(toVault, newId))
-    const remote = await this.api.moveItem(item.vaultId, item.id, item.version, toVault, newId, data)
+    const data = await sealItem(target, newId, item.payload)
+    let remote: RemoteItem
+    try {
+      remote = await this.api.moveItem(item.vaultId, item.id, item.version, toVault, newId, data, target.epoch)
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'key_changed') { await this.sync(); throw new Failure(KEY_CHANGED) }
+      throw e
+    }
     this.remoteItems.delete(item.id)
     this.items = this.items.filter((i) => i.id !== item.id)
     return this.applyItem({ ...remote, data }, item.payload)
@@ -839,16 +1059,17 @@ export class PassStore {
   async importItems(vaultId: string, payloads: Payload[], onProgress: (done: number) => void): Promise<number> {
     const vault = this.vault(vaultId)
     if (!vault?.canEdit) throw new Failure('Choose a vault you can edit.')
+    if (vault.epoch !== 1) throw new Failure(KEY_CHANGED)
     let next = 0, done = 0, failed = 0
     const worker = async () => {
       while (next < payloads.length) {
         const payload = payloads[next++]
         const id = V.uuid()
         try {
-          const data = await V.encryptJSON(vault.key, payload, V.AAD.item(vaultId, id))
-          const remote = await this.api.putItem(vaultId, id, data, 0)
+          const data = await sealItem(vault, id, payload)
+          const remote = await this.api.putItem(vaultId, id, data, 0, vault.epoch)
           this.remoteItems.set(id, { ...remote, data })
-          this.items.push({ id, vaultId, version: remote.version, updatedAt: remote.updated_at, payload })
+          this.items.push({ id, vaultId, version: remote.version, updatedAt: remote.updated_at, payload, epoch: vault.epoch })
         } catch {
           failed++
         }

@@ -9,7 +9,8 @@ import type { Payload } from './items'
 const EMAIL = 'demo.user@vaultspec.dev'
 
 const vault = (id: string, name: string, icon: string, isOwner = true): VaultInfo => ({
-  id, name, icon, role: isOwner ? 'owner' : 'editor', key: new Uint8Array(32), canEdit: true, canRename: isOwner, isOwner,
+  id, name, icon, role: isOwner ? 'owner' : 'editor', key: new Uint8Array(32), epoch: 1, canEdit: true, canRename: isOwner,
+  canShare: isOwner, isOwner, addedBy: isOwner ? null : 'demo-owner', invitesReady: 0, wrapped: '',
 })
 
 const passkey = (rp: string, name: string) => ({
@@ -110,5 +111,36 @@ export function loadDemo() {
   }
   s.totpDisable = async () => { twoFactor = { totp: false, enabledAt: null, recoveryCodesLeft: 0, approvers: 0 }; return twoFactor }
   s.newRecoveryCodes = async () => { twoFactor = { ...twoFactor, recoveryCodesLeft: 10 }; return { ...twoFactor, recoveryCodes: codes() } }
+  // Sharing, in memory: Work is shared with two people and has one invitation waiting
+  const pass = (email: string, print: string, keyStatus: 'new' | 'same' | 'changed' = 'same') =>
+    ({ userId: `u-${email}`, email, keys: null, keyVersion: 1, keyHash: '', fingerprint: print, keyStatus })
+  const members = new Map<string, { email: string; role: string; grant: string; by: string | null; print: string; keyStatus?: 'changed' }[]>([
+    ['v-work', [
+      { email: EMAIL, role: 'owner', grant: 'owner', by: null, print: 'K7Q2 9DXM 4RTA 8VNE' },
+      { email: 'maya@example.com', role: 'admin', grant: 'verified', by: EMAIL, print: '3HCW P0LZ 7MUE 2QKD' },
+      { email: 'ben@example.com', role: 'viewer', grant: 'unverified', by: EMAIL, print: 'X9RE 1TBN 6FYA 0SMG', keyStatus: 'changed' },
+    ]],
+  ])
+  const invites = new Map([['v-work', [
+    { id: 'i-1', email: 'carol@example.com', role: 'editor', invited_by: 'me', expires_at: new Date(Date.now() + 9 * 864e5).toISOString(), user_id: 'u-carol' },
+    { id: 'i-2', email: 'dan@example.com', role: 'viewer', invited_by: 'me', expires_at: new Date(Date.now() + 13 * 864e5).toISOString(), user_id: null },
+  ]]])
+  VAULTS[1].invitesReady = 1
+  s.members = async (v: VaultInfo) => ({
+    members: (members.get(v.id) ?? [{ email: EMAIL, role: v.isOwner ? 'owner' : v.role, grant: 'owner', by: null, print: 'K7Q2 9DXM 4RTA 8VNE' }]).map((m) => ({
+      userId: `u-${m.email}`, email: m.email, role: m.role, isMe: m.email === EMAIL, addedByEmail: m.by, grant: m.grant,
+      person: pass(m.email, m.print, m.keyStatus),
+    })),
+    invites: invites.get(v.id) ?? [],
+  })
+  s.myGrant = async (v: VaultInfo) => v.isOwner ? { by: null, status: 'unverified' }
+    : { by: pass('olive@example.com', 'M2VA 8KQT 5NWE 1RZD'), status: 'verified' }
+  s.findPerson = async (email: string) => email.startsWith('new') ? null : pass(email.trim(), 'B4TQ 7WEX 2NMA 9KRC', email.startsWith('changed') ? 'changed' : 'new')
+  s.invitedPerson = async () => pass('carol@example.com', 'R8DN 3PVE 6QWA 1XKT', 'new')
+  s.share = async () => {}
+  s.changeRole = async () => {}
+  s.removeMember = async () => {}
+  s.invite = async () => {}
+  s.cancelInvite = async () => {}
   s.phase = { name: 'unlocked' }
 }
