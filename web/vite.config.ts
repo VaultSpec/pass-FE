@@ -12,6 +12,7 @@ const appPaths: Plugin = {
   configureServer(server) {
     server.middlewares.use((req, _, next) => {
       if (/^\/(admin|join)\/?(\?|$)/.test(req.url ?? '')) req.url = '/app/index.html'
+      if (/^\/s\//.test(req.url ?? '')) req.url = '/share/index.html'
       next()
     })
   },
@@ -38,7 +39,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
-        home: 'index.html', pass: 'pass/index.html', authenticator: 'authenticator/index.html', privacy: 'privacy/index.html', 'delete-account': 'delete-account/index.html', app: 'app/index.html',
+        home: 'index.html', pass: 'pass/index.html', authenticator: 'authenticator/index.html', privacy: 'privacy/index.html', 'delete-account': 'delete-account/index.html', app: 'app/index.html', share: 'share/index.html',
         docs: 'docs/index.html', docsSSH: 'docs/ssh/index.html', docsVSP: 'docs/vsp/index.html', docsMCP: 'docs/mcp/index.html',
       },
     },

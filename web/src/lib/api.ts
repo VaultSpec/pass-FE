@@ -297,6 +297,23 @@ export const cloud = {
     request(CLOUD_API, 'POST', '/account/2fa/recovery-codes', { password, code }, access) as Promise<TwoFactorState & { recoveryCodes: string[] }>,
 }
 
+/** A link to one item (api.md "Links to one item"), as its sharer sees it. */
+export interface RemoteLink {
+  id: string; vault_id: string; item_id: string; owner: Envelope; emails: string[]; once: boolean
+  views: number; viewed_at: string | null; created_at: string; expires_at: string; status: 'active' | 'opened' | 'expired'
+}
+/** A vault you can open that other people can too, or are invited to. */
+export interface SharedVault { id: string; people: number; invites: number }
+export interface LinkLook { sharer: string; needs_email: boolean; once: boolean; expires_at: string }
+
+/** The other side of a link: no account needed. */
+export const itemLink = {
+  look: (id: string, access: string) => request(PASS_API, 'POST', `/item-links/${id}/look`, { access }) as Promise<LinkLook>,
+  code: (id: string, access: string, email: string) => request(PASS_API, 'POST', `/item-links/${id}/code`, { access, email }) as Promise<void>,
+  open: (id: string, access: string, who?: { email: string; code: string }) =>
+    request(PASS_API, 'POST', `/item-links/${id}/open`, { access, ...who }) as Promise<{ data: Envelope; once: boolean; expires_at: string }>,
+}
+
 // ─── Pass ────────────────────────────────────────────────────────────────────
 
 /** Runs [fn] while holding a lock shared by every tab of this site (Web Locks), or directly where there are none. */
@@ -409,6 +426,13 @@ export class PassClient {
   moveItem = (vault: string, item: string, expectedVersion: number, toVault: string, toItem: string, data: Envelope | ItemV2, toKeyEpoch = 1) =>
     this.call<RemoteItem>('POST', `/vaults/${vault}/items/${item}/move`,
       { expected_version: expectedVersion, to_vault_id: toVault, to_item_id: toItem, data, to_key_epoch: toKeyEpoch })
+
+  // Links to one item
+  shared = () => this.call<{ links: RemoteLink[]; vaults: SharedVault[] }>('GET', '/shared')
+  createLink = (body: { id: string; vault_id: string; item_id: string; access_hash: string; data: Envelope; owner: Envelope; once: boolean; expires_at: string; emails: string[] }) =>
+    this.call<RemoteLink>('POST', '/item-links', body)
+  updateLink = (id: string, body: { once: boolean; expires_at: string }) => this.call<RemoteLink>('PATCH', `/item-links/${id}`, body)
+  revokeLink = (id: string) => this.call('DELETE', `/item-links/${id}`)
 
   // Sharing (api.md "Sharing")
   lookup = (email: string) => this.call<UserKeys>('POST', '/users/lookup', { email })

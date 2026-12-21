@@ -91,6 +91,7 @@ export function loadDemo() {
   }))
   // No server behind the demo
   s.sync = async () => {}
+  s.loadShared = async () => {}
   s.storageUsage = async () => ({ used: 48_000_000, limit: 1_000_000_000, max_file_size: 100_000_000 })
   s.sessions = async () => [{ id: 'web', device_name: 'Web browser', created_at: new Date().toISOString(), current: true }]
   // Two-step sign-in, in memory: any 6 digits turn it on

@@ -225,7 +225,7 @@ button.group-row:focus-visible, .group > .add-row:focus-visible { outline-offset
 }
 .auth-card { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: var(--s5); }
 .auth-head { display: flex; flex-direction: column; align-items: center; gap: var(--s4); text-align: center; }
-.auth-head h1 { font-size: 26px; }
+.auth-head h1 { font-size: 26px; text-wrap: balance; }
 .auth-head p { color: var(--muted); max-width: 340px; }
 .auth-foot { text-align: center; color: var(--muted); font-size: 14px; }
 .logo { display: block; flex: none; }
@@ -723,3 +723,32 @@ button.set-row:hover { background: var(--raised); }
   .print-only { --text: #000; --muted: #555; --outline: #ccc; display: block; color: #000; padding: 24px; }
   .print-only .muted { color: #555; }
 }
+
+/* ─── Shared items and password health ────────────────────────────────────── */
+
+.periods { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.periods legend { padding: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { position: relative; display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--outline); background: var(--well); font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; transition: border-color 0.15s, color 0.15s; }
+.chip input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.chip:hover { color: var(--text); }
+.chip:has(:checked) { color: var(--text); border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent-text) inset; }
+.chip:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.segmented.wide { display: flex; }
+.segmented.wide button { flex: 1; justify-content: center; padding: 0 8px; }
+
+.shared-row { display: flex; align-items: center; gap: 2px; padding-right: 10px; }
+.shared-main { display: flex; align-items: center; gap: var(--s3); flex: 1; min-width: 0; min-height: 60px; padding: 10px 8px 10px 14px; text-align: left; }
+.shared-main:focus-visible { outline-offset: -2px; border-radius: calc(var(--r-md) - 1px); }
+.shared-row:has(.shared-main:enabled:hover) { background: var(--raised); }
+.shared-row[data-ended] .shared-main { opacity: 0.65; }
+
+.health-head { display: flex; align-items: center; gap: var(--s5); padding: var(--s5); }
+.health-head h2 { font-size: 20px; margin-bottom: 2px; }
+.health-counts { display: flex; gap: 24px; margin: 14px 0 0; }
+.health-counts div { display: flex; flex-direction: column-reverse; }
+.health-counts dd { margin: 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.health-counts dt { color: var(--muted); font-size: 13px; }
+.score-arc { transition: stroke-dashoffset 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (max-width: 480px) { .health-head { flex-direction: column; text-align: center; } .health-counts { justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .score-arc { transition: none; } }
