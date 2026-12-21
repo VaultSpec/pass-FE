@@ -80,6 +80,10 @@
 		redir /pass /pass/ 308
 		redir /authenticator /authenticator/ 308
 		redir /privacy /privacy/ 308
+		redir /pricing /pricing/ 308
+		redir /terms /terms/ 308
+		redir /refunds /refunds/ 308
+		redir /contact /contact/ 308
 		redir /delete-account /delete-account/ 308
 		redir /docs /docs/ 308
 		redir /docs/ssh /docs/ssh/ 308

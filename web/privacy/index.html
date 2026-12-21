@@ -61,11 +61,12 @@
               <a href="/docs/">Pass for developers<small>SSH, the vsp command, coding agents</small></a>
               <a href="/privacy/">Privacy policy</a>
               <a href="https://github.com/VaultSpec">Source code</a>
-              <a href="mailto:support@vaultspec.in">Contact support</a>
+              <a href="/contact/">Contact support</a>
             </div>
           </div>
         </details>
         <a href="/#business">Business</a>
+        <a href="/pricing/">Pricing</a>
       </nav>
       <div class="nav-cta">
         <a class="signin" href="https://pass.vaultspec.me/">Sign in</a>
@@ -77,6 +78,7 @@
             <a href="/pass/">VaultSpec Pass</a>
             <a href="/authenticator/">VaultSpec Authenticator</a>
             <a href="/#business">VaultSpec for Business</a>
+            <a href="/pricing/">Pricing</a>
             <p>Resources</p>
             <a href="/pass/#download">Download Pass</a>
             <a href="/authenticator/#download">Download Authenticator</a>
@@ -85,6 +87,7 @@
             <a href="https://github.com/VaultSpec">Source code</a>
             <p>Company</p>
             <a href="/#security">How we keep your data safe</a>
+            <a href="/contact/">Contact</a>
             <a href="https://pass.vaultspec.me/">Sign in to Pass</a>
             <a class="btn btn-primary" href="/pass/#download">Get Pass</a>
           </nav>
@@ -150,11 +153,49 @@
           <li><b>Email addresses you name</b>, if you limit the link to certain people. We email a code to one of them when
             they ask to open it, and don't use the addresses for anything else.</li>
           <li><b>When it was made, when it ends, how many times it was opened and when it was last opened</b>, so you can see
-            this under Shared. We don't record who opened it.</li>
+            this under Shared. We don't record who opened it. If the item is in a work vault, the organisation's activity log also shows
+            when the link was made, opened or stopped.</li>
         </ul>
         <p>Whoever opens a link sees your email address, so they know who sent it. You can stop a link at any time, which
           deletes everything above. Otherwise we delete the rest 30 days after it ends. Stopping a link can't take back what
           someone already saw or saved.</p>
+
+        <h2>If you use Pass at work</h2>
+        <p>An organisation can use Pass for its people. It decides who joins, who can open its work vaults and how they're used,
+          so ask it first if you have questions about your work data. For each organisation we store:</p>
+        <ul>
+          <li><b>Its name, logo, work domains and security rules.</b> We can read these. Work vaults, their names and
+            everything in them are encrypted, as in personal vaults.</li>
+          <li><b>Its people and teams</b>: email addresses, roles, which teams they're in, which work vaults they can open, and
+            when they joined or left. We also store the email addresses it invites.</li>
+          <li><b>A signed record of who belongs</b>, with their public keys. Everyone's apps check it, so nobody, including us,
+            can quietly add a person.</li>
+          <li><b>An activity log</b>, described below.</li>
+          <li><b>Leaving and recovery records</b>: who left, with their email address and the items whose passwords should be
+            changed, and each use of the organisation's recovery key.</li>
+        </ul>
+        <p><b>What your organisation can see.</b> Owners, admins and auditors can see the activity log. It shows sign-ins to Pass,
+          changes to people, roles, vaults and rules, and when someone opens, copies, fills, shares, moves or deletes an
+          item in a work vault, or exports the vault. Each entry has the person, the time and the name of the device. We also keep a hash of the IP address,
+          which the log doesn't show. Entries are deleted after 365 days.</p>
+        <p><b>What it can open.</b> Owners can use the organisation's recovery key to open any work vault, including the one that's
+          private to you at work. They can't open your personal vaults, and the log doesn't include what you do in them.</p>
+
+        <h2>Paying for an organisation</h2>
+        <p>Pass is free for personal use. When an organisation pays, <a href="https://razorpay.com/privacy-policy/">Razorpay</a> takes
+          the payment, under its own privacy policy.</p>
+        <ul>
+          <li><b>What you give Razorpay:</b> your card, UPI or bank details, and any contact details it asks for, such as an
+            email address or phone number. It also receives your IP address. These go straight to Razorpay on the payment
+            page, and we don't store them.</li>
+          <li><b>What we send Razorpay:</b> the plan, the number of seats, the start date and an ID for the organisation. We
+            never send anything from a vault.</li>
+          <li><b>What we store:</b> the plan's status, seats and dates, Razorpay's IDs for the plan and its payments, and the
+            details you enter for invoices: a name, address, country, and state or tax number if you give one.</li>
+          <li><b>Invoices:</b> we keep a copy of each one, with those details, for as long as tax and accounting law requires,
+            even if the organisation or your account is deleted.</li>
+        </ul>
+        <p>We email owners, and people who look after billing, about trials, failed payments and plans that are ending.</p>
 
         <h2>Signed-in devices</h2>
         <p>For each device you sign in on, we store a hashed sign-in token, when it was created and when it expires. We also
@@ -246,7 +287,9 @@
             one-time codes and sign-in alerts, and keeps delivery records. It also processes the email addresses of people
             you invite or limit a link to, when we email them.</li>
         </ul>
-        <p>These providers may process data in countries other than your own.</p>
+        <p>If your organisation pays for Pass, Razorpay takes the payment and is responsible for the data it collects to do that.
+          See “Paying for an organisation”.</p>
+        <p>These companies may process data in countries other than your own.</p>
 
         <h2>This website</h2>
         <p>vaultspec.me sets no cookies and has no analytics or third-party scripts. Railway, which hosts it, may keep
@@ -257,6 +300,15 @@
           attachments in vaults you own, the links you shared, and your access to vaults others shared with you. Vaults you own are kept only as
           empty markers, so other members' apps remove them on their next sync. Security records stay, without your email
           address. Your VaultSpec account is separate; delete it from VaultSpec Authenticator or by contacting us.</p>
+        <p>If you belong to an organisation, its work vaults stay with it when you delete your account. If you're its only owner,
+          Pass asks you to make someone else an owner first; if you delete your account by emailed link instead, the
+          organisation is locked against changes. If you're its only member, the organisation is erased too.</p>
+        <p>An owner can delete an organisation in its admin panel. We email everyone in it, and any owner can stop it for 7 days.
+          Then we erase its work vaults, files, people, teams, signed record and activity log. We keep only its invoices, and
+          an empty record of each vault, so that people's devices know to remove their copy.</p>
+        <p>Your email address can stay in the organisation's activity log for up to 365 days, and in its record of people who
+          left. Its signed record keeps your public keys, so that older entries can still be checked. Invoices stay, as
+          described above.</p>
         <p>If you forget your password and lose your recovery key, we can't recover your vault, because we can't decrypt it.</p>
 
         <h2>Children</h2>
@@ -287,6 +339,7 @@
           <a href="/pass/">VaultSpec Pass</a>
           <a href="/authenticator/">VaultSpec Authenticator</a>
           <a href="/#business">VaultSpec for Business</a>
+          <a href="/pricing/">Pricing</a>
         </nav>
         <nav aria-label="Resources">
           <b>Resources</b>
@@ -299,8 +352,10 @@
           <b>Company</b>
           <a href="/#security">Security</a>
           <a href="/privacy/">Privacy policy</a>
+          <a href="/terms/">Terms of service</a>
+          <a href="/refunds/">Cancellations and refunds</a>
+          <a href="/contact/">Contact</a>
           <a href="https://github.com/VaultSpec">GitHub</a>
-          <a href="mailto:support@vaultspec.in">support@vaultspec.in</a>
         </nav>
       </div>
       <div class="micro on-navy" aria-hidden="true"></div>

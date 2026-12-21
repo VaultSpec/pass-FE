@@ -12,7 +12,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGES = ["index.html", "pass/index.html", "authenticator/index.html", "privacy/index.html", "delete-account/index.html",
+PAGES = ["index.html", "pass/index.html", "authenticator/index.html", "pricing/index.html", "terms/index.html",
+         "refunds/index.html", "contact/index.html", "privacy/index.html", "delete-account/index.html",
          "docs/index.html", "docs/ssh/index.html", "docs/vsp/index.html", "docs/mcp/index.html"]
 
 ICON = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"'
@@ -60,11 +61,12 @@ HEADER = '''<a class="skip" href="#top">Skip to content</a>
               <a href="/docs/">Pass for developers<small>SSH, the vsp command, coding agents</small></a>
               <a href="/privacy/">Privacy policy</a>
               <a href="https://github.com/VaultSpec">Source code</a>
-              <a href="mailto:support@vaultspec.in">Contact support</a>
+              <a href="/contact/">Contact support</a>
             </div>
           </div>
         </details>
         <a href="/#business">Business</a>
+        <a href="/pricing/">Pricing</a>
       </nav>
       <div class="nav-cta">
         <a class="signin" href="https://pass.vaultspec.me/">Sign in</a>
@@ -76,6 +78,7 @@ HEADER = '''<a class="skip" href="#top">Skip to content</a>
             <a href="/pass/">VaultSpec Pass</a>
             <a href="/authenticator/">VaultSpec Authenticator</a>
             <a href="/#business">VaultSpec for Business</a>
+            <a href="/pricing/">Pricing</a>
             <p>Resources</p>
             <a href="/pass/#download">Download Pass</a>
             <a href="/authenticator/#download">Download Authenticator</a>
@@ -84,6 +87,7 @@ HEADER = '''<a class="skip" href="#top">Skip to content</a>
             <a href="https://github.com/VaultSpec">Source code</a>
             <p>Company</p>
             <a href="/#security">How we keep your data safe</a>
+            <a href="/contact/">Contact</a>
             <a href="https://pass.vaultspec.me/">Sign in to Pass</a>
             <a class="btn btn-primary" href="/pass/#download">Get Pass</a>
           </nav>
@@ -105,6 +109,7 @@ FOOTER = '''<footer class="site-footer">
           <a href="/pass/">VaultSpec Pass</a>
           <a href="/authenticator/">VaultSpec Authenticator</a>
           <a href="/#business">VaultSpec for Business</a>
+          <a href="/pricing/">Pricing</a>
         </nav>
         <nav aria-label="Resources">
           <b>Resources</b>
@@ -117,8 +122,10 @@ FOOTER = '''<footer class="site-footer">
           <b>Company</b>
           <a href="/#security">Security</a>
           <a href="/privacy/">Privacy policy</a>
+          <a href="/terms/">Terms of service</a>
+          <a href="/refunds/">Cancellations and refunds</a>
+          <a href="/contact/">Contact</a>
           <a href="https://github.com/VaultSpec">GitHub</a>
-          <a href="mailto:support@vaultspec.in">support@vaultspec.in</a>
         </nav>
       </div>
       <div class="micro on-navy" aria-hidden="true"></div>
