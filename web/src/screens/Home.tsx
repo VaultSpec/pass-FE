@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDownUp, ChevronDown, Download, FolderCog, KeyRound, Layers, Lock, Menu, Plus, RefreshCw, Search, Settings as SettingsIcon,
+  ArrowDownUp, Building2, ChevronDown, Download, FolderCog, KeyRound, Layers, Lock, Menu, Plus, RefreshCw, Search, Settings as SettingsIcon,
   RectangleEllipsis, Star, Timer, Upload,
 } from 'lucide-react'
 import { ALL_TYPES, displayTitle, matches, subtitle, totpsOf, TYPES } from '../lib/items'
@@ -12,19 +12,23 @@ import { ItemIcon, TYPE_ICON, VaultBadge, vaultIcon } from '../ui/itemIcons'
 import { Ph } from '../ui/phosphor'
 import { ItemDetail } from './ItemDetail'
 import { ItemEditor } from './ItemEditor'
-import { NewItemModal, VaultPicker, VaultsModal } from './Vaults'
+import { NewItemModal, orgAccess, VaultPicker, VaultsModal } from './Vaults'
 import { Generator } from './Generator'
 import { Settings } from './Settings'
 import { ImportPage } from './Import'
 import { ExportPage } from './Export'
 import { Codes } from './Codes'
+import { Admin, OrgBadge } from './Admin'
+import { JoinModal, OrgNotices, readInviteLink } from './Join'
+import type { InviteLink } from './Join'
+import { seesPanel, vaultGroups } from '../lib/orgs'
 
-export type Route = 'vault' | 'codes' | 'generator' | 'settings' | 'import' | 'export'
+export type Route = 'vault' | 'codes' | 'generator' | 'settings' | 'import' | 'export' | 'admin'
 type Filter = 'all' | 'favorites' | ItemType
 
 function readRoute(): Route {
   const r = location.hash.replace(/^#\/?/, '')
-  return (['codes', 'generator', 'settings', 'import', 'export'] as Route[]).includes(r as Route) ? r as Route : 'vault'
+  return (['codes', 'generator', 'settings', 'import', 'export', 'admin'] as Route[]).includes(r as Route) ? r as Route : 'vault'
 }
 
 export function navigate(route: Route) {
@@ -45,10 +49,11 @@ export function Home() {
   const [managing, setManaging] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sort, setSort] = useState<'name' | 'recent'>(() => (localStorage.getItem('vsp.web.sort') as 'recent') ?? 'name')
+  const [joining, setJoining] = useState<InviteLink | null>(() => readInviteLink(location.hash))
   const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    const on = () => { setRoute(readRoute()); setSidebarOpen(false) }
+    const on = () => { setRoute(readRoute()); setSidebarOpen(false); const link = readInviteLink(location.hash); if (link) setJoining(link) }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
@@ -81,8 +86,8 @@ export function Home() {
   }, [inVault, filter, query, sort])
 
   const selected = store.items.find((i) => i.id === selectedId) ?? null
-  const startNew = (type: ItemType) => { setNewItem(false); setEditing({ item: null, type }); setSelectedId(null) }
   const go = (r: Route) => { navigate(r); setSidebarOpen(false) }
+  const startNew = (type: ItemType) => { setNewItem(false); setEditing({ item: null, type }); setSelectedId(null); go('vault') }
 
   const sidebar = (
     <Sidebar
@@ -101,7 +106,8 @@ export function Home() {
     : route === 'settings' ? <Settings onMenu={() => setSidebarOpen(true)} onManageVaults={() => setManaging(true)} />
       : route === 'import' ? <ImportPage onMenu={() => setSidebarOpen(true)} onDone={(vault) => { store.selectVault(vault); go('vault') }} />
         : route === 'export' ? <ExportPage onMenu={() => setSidebarOpen(true)} />
-          : null
+          : route === 'admin' ? <Admin onMenu={() => setSidebarOpen(true)} />
+            : null
 
   const detailOpen = !!(editing || selected)
 
@@ -130,6 +136,7 @@ export function Home() {
               <button className="link-btn small" onClick={() => setFilter('all')}>Show all</button>
             </div>
           ) : null}
+          <OrgNotices onJoin={setJoining} />
           <ItemList items={visible} sort={sort} selectedId={editing ? editing.item?.id ?? null : selectedId}
             onSelect={(i) => { setEditing(null); setSelectedId(i.id) }}
             empty={inVault.length === 0
@@ -167,6 +174,7 @@ export function Home() {
       {pickingVault ? <VaultPicker onClose={() => setPickingVault(false)} onManage={() => { setPickingVault(false); setManaging(true) }}
         onPick={(id) => { store.selectVault(id); setSelectedId(null); setPickingVault(false) }} /> : null}
       {managing ? <VaultsModal onClose={() => setManaging(false)} /> : null}
+      {joining ? <JoinModal link={joining} onClose={() => { setJoining(null); if (readInviteLink(location.hash)) navigate('vault') }} /> : null}
     </div>
   )
 }
@@ -261,6 +269,9 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
   const types = ALL_TYPES.filter((t) => inVault.some((i) => i.payload.type === t))
   const favs = inVault.filter((i) => i.payload.favorite).length
   const onVaultRoute = route === 'vault'
+  const managed = store.orgs.filter((o) => o.status === 'active' && seesPanel(o.role))
+  const panel = managed.length > 0 || route === 'admin'
+  const waiting = managed.reduce((n, o) => n + o.waiting, 0)
   return (
     <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Navigation">
       <div className="sidebar-head">
@@ -277,14 +288,17 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
         <button className="side-item" aria-current={onVaultRoute && !store.selectedVault} onClick={() => onVault(null)}>
           <Layers size={15} strokeWidth={1.75} />All Vaults<span className="count">{store.items.length}</span>
         </button>
-        {store.vaults.map((v) => {
-          return (
-            <button key={v.id} className="side-item" aria-current={onVaultRoute && store.selectedVault === v.id} onClick={() => onVault(v.id)}>
-              <Ph name={vaultIcon(v.icon)} size={16} /><span className="truncate">{v.name}</span>
-              <span className="count">{store.items.filter((i) => i.vaultId === v.id).length}</span>
-            </button>
-          )
-        })}
+        {vaultGroups(store).map(({ org, vaults }) => (
+          <div key={org?.id ?? 'personal'} role="group" aria-label={org?.name ?? 'Personal'}>
+            {org ? <div className="side-org" title={orgAccess(org.name)}><OrgBadge name={org.name} logo={org.logo} size={16} /><span className="truncate">{org.name}</span></div> : null}
+            {vaults.map((v) => (
+              <button key={v.id} className="side-item" aria-current={onVaultRoute && store.selectedVault === v.id} onClick={() => onVault(v.id)}>
+                <Ph name={vaultIcon(v.icon)} size={16} /><span className="truncate">{v.name}</span>
+                <span className="count">{store.items.filter((i) => i.vaultId === v.id).length}</span>
+              </button>
+            ))}
+          </div>
+        ))}
 
         <div className="side-title"><span>Categories</span></div>
         <button className="side-item" aria-current={onVaultRoute && filter === 'all'} onClick={() => onFilter('all')}>
@@ -309,6 +323,7 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
         <button className="side-item" aria-current={route === 'generator'} onClick={() => onGo('generator')}><RectangleEllipsis size={15} strokeWidth={1.75} />Generator</button>
         <button className="side-item" aria-current={route === 'import'} onClick={() => onGo('import')}><Download size={15} strokeWidth={1.75} />Import</button>
         <button className="side-item" aria-current={route === 'export'} onClick={() => onGo('export')}><Upload size={15} strokeWidth={1.75} />Export</button>
+        {panel ? <button className="side-item" aria-current={route === 'admin'} onClick={() => onGo('admin')}><Building2 size={15} strokeWidth={1.75} />Admin Panel{waiting ? <span className="count">{waiting}</span> : null}</button> : null}
       </nav>
       <div className="side-foot">
         <span className="avatar">{store.email[0]?.toUpperCase()}</span>

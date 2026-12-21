@@ -5,7 +5,7 @@
  * A deployment can point these at the real hosts with VITE_PASS_API / VITE_CLOUD_API.
  */
 import type { Envelope, KeysJSON, Kdf, Registration, Signature, WrappedKey } from '../crypto/vsp'
-import type { ItemV2 } from '../crypto/org'
+import type { ItemV2, LogEntry, OrgRole } from '../crypto/org'
 
 export const PASS_API = import.meta.env.VITE_PASS_API ?? '/pass'
 export const CLOUD_API = import.meta.env.VITE_CLOUD_API ?? '/cloud'
@@ -58,6 +58,50 @@ export interface RemoteVault {
   grant_signature?: Signature | null
   /** Admins only: invited people who now have Pass and are waiting for the vault key. */
   invites_ready?: number
+  /** Organisation vaults (business plan B2): which organisation, and whether it's someone's private work vault. */
+  org_id?: string | null
+  kind?: 'shared' | 'private' | null
+}
+
+// Organisations (api.md "Organisations")
+export interface RemoteOrg {
+  id: string
+  name: string
+  logo: string | null
+  domains: string[]
+  features: Record<string, unknown>
+  role: OrgRole
+  status: 'waiting' | 'active' | 'suspended' | 'removed'
+  log_seq: number
+  log_head: string
+  recovery_epoch: number
+  recovery_public: string | null
+  /** Owners only. */
+  recovery_wrapped: WrappedKey | null
+  frozen: boolean
+  waiting: number
+}
+export interface OrgPerson {
+  user_id: string; email: string; role: OrgRole; status: 'waiting' | 'active' | 'suspended'; key_version: number
+  invited_by: string | null; joined_at: string; confirmed_at: string | null; suspended_at: string | null
+}
+export interface OrgInvite {
+  id: string; email: string; role: OrgRole; invited_by: string; created_at: string; sent_at: string; expires_at: string; has_pass: boolean
+}
+export interface MyOrgInvite {
+  id: string; org_id: string; org_name: string; logo: string | null; role: OrgRole; invited_by: string; expires_at: string
+  /** The hash of the organisation's first log entry. */
+  log_hash: string
+}
+export interface OrgDashboard {
+  people: number; suspended: number; invites: number; waiting: number; vaults: number; stale_vaults: number; deleted_accounts: number
+}
+export interface InviteResult { invited: OrgInvite[]; skipped: { email: string; reason: string }[] }
+export interface OrgVaultFields {
+  org_id: string
+  kind: 'shared' | 'private'
+  grant_signature: Signature
+  recovery_key: { wrapped: WrappedKey; epoch: number; grant_signature: Signature }
 }
 
 export type MemberRole = 'viewer' | 'editor' | 'admin'
@@ -75,7 +119,7 @@ export interface RemoteItem {
   updated_at: string
 }
 
-export interface SyncResult { revision: number; full: boolean; vaults: RemoteVault[]; items: RemoteItem[] }
+export interface SyncResult { revision: number; full: boolean; vaults: RemoteVault[]; items: RemoteItem[]; orgs?: RemoteOrg[] }
 export interface StorageUsage { used: number; limit: number; max_file_size: number }
 export interface DeviceSession { id: string; device_name: string | null; created_at: string; last_used_at?: string; current: boolean }
 
@@ -237,8 +281,8 @@ export class PassClient {
   deleteAccount = (authKey: string) => this.call('DELETE', '/auth/account', { auth_key: authKey })
 
   sync = (since: number) => this.call<SyncResult>('GET', `/sync?since=${since}`)
-  createVault = (id: string, metadata: Envelope, wrapped: WrappedKey) =>
-    this.call<RemoteVault>('POST', '/vaults', { id, metadata, wrapped_key: wrapped })
+  createVault = (id: string, metadata: Envelope, wrapped: WrappedKey, org?: OrgVaultFields) =>
+    this.call<RemoteVault>('POST', '/vaults', { id, metadata, wrapped_key: wrapped, ...org })
   updateVault = (id: string, metadata: Envelope) => this.call<RemoteVault>('PATCH', `/vaults/${id}`, { metadata })
   deleteVault = (id: string) => this.call('DELETE', `/vaults/${id}`)
   putItem = (vault: string, item: string, data: Envelope | ItemV2, expectedVersion: number, keyEpoch = 1) =>
@@ -260,6 +304,28 @@ export class PassClient {
   removeMember = (vault: string, userId: string) => this.call('DELETE', `/vaults/${vault}/members/${userId}`)
   invite = (vault: string, email: string, role: MemberRole) => this.call<RemoteInvite>('POST', `/vaults/${vault}/invites`, { email, role })
   cancelInvite = (vault: string, id: string) => this.call('DELETE', `/vaults/${vault}/invites/${id}`)
+
+  // Organisations (api.md "Organisations")
+  createOrg = (body: { id: string; name: string; logo: string | null; log: LogEntry[]; recovery_public: string; recovery_wrapped: WrappedKey; recovery_kit: Envelope }) =>
+    this.call<RemoteOrg>('POST', '/orgs', body)
+  updateOrg = (org: string, body: { name?: string; logo?: string; remove_logo?: boolean; domains?: string[] }) =>
+    this.call<RemoteOrg>('PATCH', `/orgs/${org}`, body)
+  orgLog = (org: string, after: number) =>
+    this.call<{ entries: LogEntry[]; keys: Record<string, KeysJSON> }>('GET', `/orgs/${org}/log?after=${after}`)
+  orgPeople = (org: string) => this.call<OrgPerson[]>('GET', `/orgs/${org}/people`)
+  orgDashboard = (org: string) => this.call<OrgDashboard>('GET', `/orgs/${org}/dashboard`)
+  orgInvites = (org: string) => this.call<OrgInvite[]>('GET', `/orgs/${org}/invites`)
+  inviteToOrg = (org: string, invites: { email: string; role: OrgRole }[]) =>
+    this.call<InviteResult>('POST', `/orgs/${org}/invites`, { invites })
+  resendOrgInvite = (org: string, id: string) => this.call<OrgInvite>('POST', `/orgs/${org}/invites/${id}/resend`)
+  cancelOrgInvite = (org: string, id: string) => this.call('DELETE', `/orgs/${org}/invites/${id}`)
+  myOrgInvites = () => this.call<MyOrgInvite[]>('GET', '/org-invites')
+  answerOrgInvite = (id: string, answer: 'accept' | 'decline') => this.call('POST', `/org-invites/${id}/${answer}`)
+  /** Changes written to the organisation log carry their signed entry. */
+  changeOrgMember = (org: string, user: string, change: 'confirm' | 'role' | 'remove', body: { entry: LogEntry | null; recovery_wrapped?: WrappedKey }) =>
+    this.call('POST', `/orgs/${org}/members/${user}/${change}`, body)
+  orgMemberAction = (org: string, user: string, action: 'suspend' | 'unsuspend' | 'sign-out') =>
+    this.call('POST', `/orgs/${org}/members/${user}/${action}`)
 
   newAttachment = (vault: string, item: string, id: string, size: number) =>
     this.call<{ id: string; upload_url: string; upload_headers: Record<string, string> }>(

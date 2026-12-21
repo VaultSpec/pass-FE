@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import type { DragEvent } from 'react'
-import { ArrowLeft, Dices, Minus, Plus, QrCode, Sparkles, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Building2, Dices, Minus, Plus, QrCode, Sparkles, Trash2, X } from 'lucide-react'
 import { ATTACHMENT_MAX_BYTES } from '../crypto/vsp'
 import {
   CUSTOM_KINDS, FIELD_KIND_LABEL, formatBytes, generatePassword, generatePin, generateUsername, isSecret, kindOf, newPayload, otpauthLabel, strength, totpProblem, TYPES,
@@ -10,6 +10,7 @@ import type { Attachment, CustomField, FieldKind, ItemType, Payload, UsernameOpt
 import { Failure, useStore } from '../lib/store'
 import type { Item, NewFile } from '../lib/store'
 import { Button, Confirm, ErrorText, IconButton, PasswordInput, Toggle, useOutside, useToast } from '../ui/kit'
+import { vaultGroups, workSiteOrg } from '../lib/orgs'
 import { ItemIcon } from '../ui/itemIcons'
 import { fileIcon } from './ItemDetail'
 import { ScanQrModal } from '../ui/ScanQr'
@@ -55,6 +56,11 @@ export function ItemEditor({ item, type, prefill, onCancel, onSaved, onDeleted }
   const [added, setAdded] = useState<NewFile[]>([])
   const [vaultId, setVaultId] = useState(() => item?.vaultId
     ?? (store.selectedVault && editable.some((v) => v.id === store.selectedVault) ? store.selectedVault : editable[0]?.id ?? ''))
+  const chosen = store.vaults.find((v) => v.id === vaultId)
+  const chosenOrg = chosen?.orgId ? store.orgs.find((o) => o.id === chosen.orgId) : null
+  // New logins for a work site belong in a work vault: suggested, never moved without asking
+  const workOrg = !item && editType === 'login' ? workSiteOrg(store.orgs.filter((o) => o.status === 'active'), urls, values.username) : null
+  const workVault = workOrg ? editable.find((v) => v.orgId === workOrg.id && v.kind === 'private') ?? editable.find((v) => v.orgId === workOrg.id) : null
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -150,9 +156,20 @@ export function ItemEditor({ item, type, prefill, onCancel, onSaved, onDeleted }
           <label>
             <span className="label">Vault</span>
             <select className="select" value={vaultId} onChange={(e) => setVaultId(e.target.value)}>
-              {editable.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+              {vaultGroups({ vaults: editable, orgs: store.orgs }).map(({ org, vaults }, _, all) => all.length === 1
+                ? vaults.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)
+                : <optgroup key={org?.id ?? 'personal'} label={org?.name ?? 'Personal'}>{vaults.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</optgroup>)}
             </select>
+            {chosenOrg ? <span className="hint" style={{ display: 'block', marginTop: 6 }}>{chosenOrg.name}’s owners can open this vault.</span> : null}
           </label>
+        ) : null}
+
+        {!item && workOrg && workVault && chosen?.orgId !== workOrg.id ? (
+          <div className="notice info" style={{ alignItems: 'center' }}>
+            <Building2 size={18} />
+            <span className="grow">This looks like a work login for {workOrg.name}. Save it in your work vault?</span>
+            <Button type="button" size="sm" variant="secondary" onClick={() => setVaultId(workVault.id)}>Use “{workVault.name}”</Button>
+          </div>
         ) : null}
 
         {specs.length || editType === 'login' ? (

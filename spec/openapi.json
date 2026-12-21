@@ -609,6 +609,7 @@
           "vaults"
         ],
         "summary": "Create Vault",
+        "description": "A personal vault, or an organisation vault (org_id and kind): shared ones are made by owners and admins, and\neach active member makes their own private work vault. Organisation vaults need the key wrapped for the\ncurrent recovery key too.",
         "operationId": "create_vault_vaults_post",
         "requestBody": {
           "content": {
@@ -1595,6 +1596,1109 @@
           }
         ]
       }
+    },
+    "/orgs": {
+      "post": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Create Org",
+        "description": "The founder becomes the first owner. Entry 1 is `create` with their keys; entry 2 sets the recovery key.",
+        "operationId": "create_org_orgs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrgRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/orgs/{org_id}": {
+      "get": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Get Org",
+        "operationId": "get_org_orgs__org_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Update Org",
+        "description": "Name, logo and work domains (apps suggest a work vault when saving a login for one).",
+        "operationId": "update_org_orgs__org_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOrgRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/log": {
+      "get": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Get Log",
+        "description": "Entries after `after`, and every public key the log has named, for apps to check the whole chain.",
+        "operationId": "get_log_orgs__org_id__log_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "After"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgLogOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/people": {
+      "get": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "People",
+        "description": "Owners, admins and auditors see everyone; others see active people (to share with them).",
+        "operationId": "people_orgs__org_id__people_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrgPersonOut"
+                  },
+                  "title": "Response People Orgs  Org Id  People Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/dashboard": {
+      "get": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Dashboard",
+        "operationId": "dashboard_orgs__org_id__dashboard_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgDashboardOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/events": {
+      "get": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Events",
+        "description": "Newest first. The activity log screen comes in B5; events are recorded from the start.",
+        "operationId": "events_orgs__org_id__events_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrgEventOut"
+                  },
+                  "title": "Response Events Orgs  Org Id  Events Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/invites": {
+      "get": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "List Invites",
+        "operationId": "list_invites_orgs__org_id__invites_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrgInviteOut"
+                  },
+                  "title": "Response List Invites Orgs  Org Id  Invites Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Invite",
+        "description": "One person or a CSV's worth. People already in the organisation, or listed twice, are skipped and reported.",
+        "operationId": "invite_orgs__org_id__invites_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrgInviteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/invites/{invite_id}/resend": {
+      "post": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Resend Invite",
+        "operationId": "resend_invite_orgs__org_id__invites__invite_id__resend_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "invite_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invite Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgInviteOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/invites/{invite_id}": {
+      "delete": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Cancel Invite",
+        "operationId": "cancel_invite_orgs__org_id__invites__invite_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "invite_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invite Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/org-invites": {
+      "get": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "My Invites",
+        "description": "Invitations to the caller's (verified) email address.",
+        "operationId": "my_invites_org_invites_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MyOrgInviteOut"
+                  },
+                  "type": "array",
+                  "title": "Response My Invites Org Invites Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/org-invites/{invite_id}/accept": {
+      "post": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Accept Invite",
+        "description": "The person joins as \"waiting\"; an owner or admin then confirms them in their app.",
+        "operationId": "accept_invite_org_invites__invite_id__accept_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invite_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invite Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/org-invites/{invite_id}/decline": {
+      "post": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Decline Invite",
+        "operationId": "decline_invite_org_invites__invite_id__decline_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invite_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invite Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/members/{user_id}/confirm": {
+      "post": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Confirm",
+        "description": "Confirms someone waiting, with the `member` entry that adds their current keys. The caller's app shows their\nfingerprint first: this is the moment their keys become trusted by everyone in the organisation.",
+        "operationId": "confirm_orgs__org_id__members__user_id__confirm_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgPersonOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/members/{user_id}/role": {
+      "post": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Change Role",
+        "description": "A `member` entry with the same keys and the new role. Promoting to owner hands over the recovery key.",
+        "operationId": "change_role_orgs__org_id__members__user_id__role_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgPersonOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/members/{user_id}/remove": {
+      "post": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Remove",
+        "description": "Removes someone, or leaves (user_id = the caller). Anyone in the log goes with a signed `remove` entry; someone\nstill waiting is just turned away. Their organisation vault keys are taken away at once. Someone who deleted\ntheir account is only in the log; the same entry clears them from it.",
+        "operationId": "remove_orgs__org_id__members__user_id__remove_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/members/{user_id}/suspend": {
+      "post": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Suspend",
+        "description": "The server stops sending them organisation vaults; their keys stay, so unsuspending restores access.",
+        "operationId": "suspend_orgs__org_id__members__user_id__suspend_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgPersonOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/members/{user_id}/unsuspend": {
+      "post": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Unsuspend",
+        "operationId": "unsuspend_orgs__org_id__members__user_id__unsuspend_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgPersonOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{org_id}/members/{user_id}/sign-out": {
+      "post": {
+        "tags": [
+          "orgs"
+        ],
+        "summary": "Sign Out Everywhere",
+        "description": "Ends every Pass session they have, on all devices (a lost laptop, say). They can sign in again.",
+        "operationId": "sign_out_everywhere_orgs__org_id__members__user_id__sign_out_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1837,6 +2941,65 @@
         "title": "CloudSignInResponse",
         "description": "`signed_in` with a session, or `setup_required` when this Cloud account hasn't used Pass yet."
       },
+      "CreateOrgRequest": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "logo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo"
+          },
+          "log": {
+            "items": {
+              "$ref": "#/components/schemas/LogEntry"
+            },
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Log"
+          },
+          "recovery_public": {
+            "type": "string",
+            "maxLength": 8192,
+            "pattern": "^[A-Za-z0-9_-]*$",
+            "title": "Recovery Public"
+          },
+          "recovery_wrapped": {
+            "$ref": "#/components/schemas/WrappedKey"
+          },
+          "recovery_kit": {
+            "$ref": "#/components/schemas/Envelope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "log",
+          "recovery_public",
+          "recovery_wrapped",
+          "recovery_kit"
+        ],
+        "title": "CreateOrgRequest",
+        "description": "The founder's app makes the organisation's id, its recovery key and the first two log entries (create, then\nrecovery), wraps the recovery key's seed for the founder, and seals it for the printed kit."
+      },
       "CreateVaultRequest": {
         "properties": {
           "id": {
@@ -1849,6 +3012,53 @@
           },
           "wrapped_key": {
             "$ref": "#/components/schemas/WrappedKey"
+          },
+          "org_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Org Id"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "shared",
+                  "private"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "recovery_key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecoveryGrant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grant_signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Signature"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -2054,6 +3264,31 @@
         "title": "InviteRequest",
         "description": "For someone who hasn't set up Pass: they're emailed, and the vault is shared once they have keys."
       },
+      "InviteResult": {
+        "properties": {
+          "invited": {
+            "items": {
+              "$ref": "#/components/schemas/OrgInviteOut"
+            },
+            "type": "array",
+            "title": "Invited"
+          },
+          "skipped": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "invited",
+          "skipped"
+        ],
+        "title": "InviteResult"
+      },
       "ItemKeyEnvelope": {
         "properties": {
           "n": {
@@ -2205,6 +3440,95 @@
         ],
         "title": "Kdf"
       },
+      "LogChangeRequest": {
+        "properties": {
+          "entry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LogEntry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recovery_wrapped": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WrappedKey"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "LogChangeRequest",
+        "description": "Confirm someone, change their role, or remove them, with the signed log entry that does it. Making someone an\nowner also hands them the recovery key: its seed wrapped for them."
+      },
+      "LogEntry": {
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1,
+            "title": "V"
+          },
+          "org": {
+            "type": "string",
+            "maxLength": 36,
+            "title": "Org"
+          },
+          "seq": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Seq"
+          },
+          "prev": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Prev"
+          },
+          "signer": {
+            "type": "string",
+            "maxLength": 36,
+            "title": "Signer"
+          },
+          "type": {
+            "type": "string",
+            "maxLength": 16,
+            "title": "Type"
+          },
+          "args": {
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Args"
+          },
+          "sig": {
+            "$ref": "#/components/schemas/Signature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "v",
+          "org",
+          "seq",
+          "prev",
+          "signer",
+          "type",
+          "args",
+          "sig"
+        ],
+        "title": "LogEntry",
+        "description": "An organisation log entry (protocol \u00a78.4). Shape only: the server replays it with the reference code."
+      },
       "LookupRequest": {
         "properties": {
           "email": {
@@ -2344,6 +3668,69 @@
         "title": "MoveItemRequest",
         "description": "Moves an item to another vault: re-sealed for the target (new id, so the AAD changes) in one step."
       },
+      "MyOrgInviteOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "org_id": {
+            "type": "string",
+            "title": "Org Id"
+          },
+          "org_name": {
+            "type": "string",
+            "title": "Org Name"
+          },
+          "logo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "admin",
+              "billing",
+              "auditor",
+              "member"
+            ],
+            "title": "Role"
+          },
+          "invited_by": {
+            "type": "string",
+            "title": "Invited By"
+          },
+          "expires_at": {
+            "type": "string",
+            "title": "Expires At"
+          },
+          "log_hash": {
+            "type": "string",
+            "title": "Log Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "org_id",
+          "org_name",
+          "logo",
+          "role",
+          "invited_by",
+          "expires_at",
+          "log_hash"
+        ],
+        "title": "MyOrgInviteOut",
+        "description": "An invitation to the caller. `log_hash` is the hash of the organisation's first log entry, which apps pin."
+      },
       "NewAttachmentRequest": {
         "properties": {
           "id": {
@@ -2364,6 +3751,446 @@
           "size"
         ],
         "title": "NewAttachmentRequest"
+      },
+      "OrgDashboardOut": {
+        "properties": {
+          "people": {
+            "type": "integer",
+            "title": "People"
+          },
+          "suspended": {
+            "type": "integer",
+            "title": "Suspended"
+          },
+          "invites": {
+            "type": "integer",
+            "title": "Invites"
+          },
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting"
+          },
+          "vaults": {
+            "type": "integer",
+            "title": "Vaults"
+          },
+          "stale_vaults": {
+            "type": "integer",
+            "title": "Stale Vaults"
+          },
+          "deleted_accounts": {
+            "type": "integer",
+            "title": "Deleted Accounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "people",
+          "suspended",
+          "invites",
+          "waiting",
+          "vaults",
+          "stale_vaults",
+          "deleted_accounts"
+        ],
+        "title": "OrgDashboardOut"
+      },
+      "OrgEventOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "actor_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Email"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          },
+          "target_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Email"
+          },
+          "detail": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Detail"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "actor_id",
+          "actor_email",
+          "target_id",
+          "target_email",
+          "detail",
+          "created_at"
+        ],
+        "title": "OrgEventOut"
+      },
+      "OrgInviteItem": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "admin",
+              "billing",
+              "auditor",
+              "member"
+            ],
+            "title": "Role"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "role"
+        ],
+        "title": "OrgInviteItem"
+      },
+      "OrgInviteOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "admin",
+              "billing",
+              "auditor",
+              "member"
+            ],
+            "title": "Role"
+          },
+          "invited_by": {
+            "type": "string",
+            "title": "Invited By"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "sent_at": {
+            "type": "string",
+            "title": "Sent At"
+          },
+          "expires_at": {
+            "type": "string",
+            "title": "Expires At"
+          },
+          "has_pass": {
+            "type": "boolean",
+            "title": "Has Pass"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "role",
+          "invited_by",
+          "created_at",
+          "sent_at",
+          "expires_at",
+          "has_pass"
+        ],
+        "title": "OrgInviteOut"
+      },
+      "OrgInviteRequest": {
+        "properties": {
+          "invites": {
+            "items": {
+              "$ref": "#/components/schemas/OrgInviteItem"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Invites"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "invites"
+        ],
+        "title": "OrgInviteRequest",
+        "description": "One person, or up to 100 from a CSV."
+      },
+      "OrgLogOut": {
+        "properties": {
+          "entries": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "keys": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Keys"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries",
+          "keys"
+        ],
+        "title": "OrgLogOut"
+      },
+      "OrgOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "logo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo"
+          },
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Domains"
+          },
+          "features": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Features"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "admin",
+              "billing",
+              "auditor",
+              "member"
+            ],
+            "title": "Role"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "log_seq": {
+            "type": "integer",
+            "title": "Log Seq"
+          },
+          "log_head": {
+            "type": "string",
+            "title": "Log Head"
+          },
+          "recovery_epoch": {
+            "type": "integer",
+            "title": "Recovery Epoch"
+          },
+          "recovery_public": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Public"
+          },
+          "recovery_wrapped": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Wrapped"
+          },
+          "frozen": {
+            "type": "boolean",
+            "title": "Frozen"
+          },
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "logo",
+          "domains",
+          "features",
+          "role",
+          "status",
+          "log_seq",
+          "log_head",
+          "recovery_epoch",
+          "recovery_public",
+          "recovery_wrapped",
+          "frozen"
+        ],
+        "title": "OrgOut"
+      },
+      "OrgPersonOut": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "admin",
+              "billing",
+              "auditor",
+              "member"
+            ],
+            "title": "Role"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "key_version": {
+            "type": "integer",
+            "title": "Key Version"
+          },
+          "invited_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invited By"
+          },
+          "joined_at": {
+            "type": "string",
+            "title": "Joined At"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "suspended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suspended At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "email",
+          "role",
+          "status",
+          "key_version",
+          "invited_by",
+          "joined_at",
+          "confirmed_at",
+          "suspended_at"
+        ],
+        "title": "OrgPersonOut"
       },
       "PublicKeys": {
         "properties": {
@@ -2531,6 +4358,31 @@
         ],
         "title": "RecoverStartResponse"
       },
+      "RecoveryGrant": {
+        "properties": {
+          "wrapped": {
+            "$ref": "#/components/schemas/WrappedKey"
+          },
+          "epoch": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Epoch"
+          },
+          "grant_signature": {
+            "$ref": "#/components/schemas/Signature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "wrapped",
+          "epoch",
+          "grant_signature"
+        ],
+        "title": "RecoveryGrant",
+        "description": "An organisation vault's key wrapped for the organisation recovery key, and the creator's grant for it."
+      },
       "RefreshRequest": {
         "properties": {
           "refresh_token": {
@@ -2611,6 +4463,17 @@
             },
             "type": "object",
             "title": "Vault Keys"
+          },
+          "org_log": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LogEntry"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "title": "Org Log",
+            "default": {}
           }
         },
         "additionalProperties": false,
@@ -2800,6 +4663,14 @@
             },
             "type": "array",
             "title": "Items"
+          },
+          "orgs": {
+            "items": {
+              "$ref": "#/components/schemas/OrgOut"
+            },
+            "type": "array",
+            "title": "Orgs",
+            "default": []
           }
         },
         "type": "object",
@@ -2862,6 +4733,59 @@
           "role"
         ],
         "title": "UpdateMemberRequest"
+      },
+      "UpdateOrgRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "logo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo"
+          },
+          "remove_logo": {
+            "type": "boolean",
+            "title": "Remove Logo",
+            "default": false
+          },
+          "domains": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domains"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UpdateOrgRequest"
       },
       "UpdateVaultRequest": {
         "properties": {
@@ -3062,6 +4986,28 @@
             "type": "integer",
             "title": "Invites Ready",
             "default": 0
+          },
+          "org_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Org Id"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
           }
         },
         "type": "object",
