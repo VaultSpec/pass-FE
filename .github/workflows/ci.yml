@@ -1,0 +1,40 @@
+# Types, tests and the production build of the web app, on every pull request and push to main.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # "edited" too: pointing a pull request at another base changes what would be merged
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Types, tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Test
+        run: npm test
+      # Checks the types first
+      - name: Build
+        if: ${{ !cancelled() }}
+        run: npm run build
