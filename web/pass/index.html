@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light" />
   <meta name="theme-color" content="#0e1a2b" />
   <title>VaultSpec Pass: every password, only yours to read</title>
-  <meta name="description" content="Passwords, passkeys, two-factor codes and SSH keys in one end-to-end encrypted vault, on Mac, Windows, Linux, the web, iPhone and Android. Open source, with post-quantum key sharing." />
+  <meta name="description" content="Passwords, passkeys, two-factor codes and SSH keys in one end-to-end encrypted vault, on Mac, Windows, Linux, the web, iPhone and Android. Open source, with post-quantum encryption." />
   <meta property="og:title" content="VaultSpec Pass" />
   <meta property="og:description" content="Passwords, passkeys and two-factor codes in one end-to-end encrypted vault." />
   <meta property="og:image" content="https://vaultspec.me/landing/screenshots/vault-light.webp" />
@@ -109,7 +109,7 @@
         <h1 id="cover-title">Every password. <span class="iris">Only yours to read.</span></h1>
         <p class="lede">Passwords, passkeys, two-factor codes and SSH keys in one vault that's encrypted on your device and synced to all the others.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="https://pass.vaultspec.me/">Get started, it's free</a>
+          <a class="btn btn-primary" href="https://pass.vaultspec.me/">Create your account</a>
           <a class="btn btn-ghost" href="/download/mac"><svg aria-hidden="true"><use href="#i-download" /></svg>Download for Mac</a>
         </div>
         <a class="release-note" href="https://github.com/VaultSpec/pass-ios/releases/tag/v1.8">
@@ -204,10 +204,6 @@
             <h3>Every vault has its own key</h3>
             <p>Each item is sealed with AES-256-GCM. Share a vault and only that vault's key goes to the other person, wrapped so only they can open it.</p>
           </div>
-          <div class="ruled-row">
-            <h3>Ready for quantum computers</h3>
-            <p>Vault keys are shared with X-Wing (ML-KEM-768 with X25519), and accounts are signed with Ed25519 and ML-DSA-65. Data recorded today stays private later.</p>
-          </div>
         </div>
         <div class="specs">
           <div><b>Argon2id</b><span>Hard to brute-force</span></div>
@@ -218,7 +214,38 @@
       </div>
     </section>
 
-    <section class="section" id="download" aria-labelledby="download-title">
+    <section class="section" id="post-quantum" aria-labelledby="pq-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="pq-title">Ready for quantum computers.</h2>
+          <p>A big enough quantum computer could break the way most of the internet exchanges keys. Nobody has one yet, but encrypted data can be copied today and opened later. So Pass protects your vaults against it now.</p>
+        </div>
+        <div class="ruled">
+          <div class="ruled-row">
+            <h3>Two locks on every vault key</h3>
+            <p>X-Wing combines ML-KEM-768, the post-quantum standard NIST published in 2024, with X25519, which has protected the web for years. Someone would have to break both.</p>
+          </div>
+          <div class="ruled-row">
+            <h3>Two signatures on your account's keys</h3>
+            <p>Your public keys are signed with both Ed25519 and ML-DSA-65, and a signature only counts if both are right.</p>
+          </div>
+          <div class="ruled-row">
+            <h3>Every item under AES-256</h3>
+            <p>Your items are sealed with AES-256-GCM. Quantum computers aren't expected to break AES-256.</p>
+          </div>
+          <div class="ruled-row">
+            <h3>Personal and work vaults alike</h3>
+            <p>It covers every vault, shared or not, on every device. There's nothing to turn on. The details are in our <a href="https://github.com/VaultSpec/pass-FE/blob/main/spec/protocol.md">public protocol</a>.</p>
+          </div>
+          <div class="ruled-row">
+            <h3>What it doesn't cover</h3>
+            <p>It protects what you keep in Pass. Signing in to a website, with a password or a passkey, is only as strong as that website makes it.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="download" aria-labelledby="download-title" style="padding-top:0">
       <div class="wrap">
         <div class="section-head">
           <h2 id="download-title">Get Pass on your devices.</h2>
@@ -281,11 +308,11 @@
           <details><summary>I turned on a second password and forgot it. Now what?</summary><p>If your vault is still open on another device, set a new one there in Settings, under Extra Security, with your account password. If not, use your recovery key at <a href="https://pass.vaultspec.me/">pass.vaultspec.me</a>. Without either, the vault can't be opened, by you or by us.</p></details>
           <details><summary>Is it the same account as VaultSpec Authenticator?</summary><p>Yes. One VaultSpec account signs you in to both. You can add a second password that only unlocks Pass.</p></details>
           <details><summary>Can I bring my two-factor codes from another app?</summary><p>Yes. Imports bring saved two-factor secrets along, and you can add more by scanning a QR code or pasting a setup key.</p></details>
-          <details><summary>What does "post-quantum" mean here?</summary><p>Vault keys are shared with X-Wing (ML-KEM-768 with X25519), so data recorded today stays safe against future quantum computers.</p></details>
+          <details><summary>What does "post-quantum" mean here?</summary><p>It means encryption designed to hold up against future quantum computers. Pass uses it for the key to every vault, together with a proven classic method, so data copied today should stay private later. <a href="#post-quantum">See how it works</a>.</p></details>
           <details><summary>Is there an app for Windows or Linux?</summary><p>Yes. Pass for Windows runs on Windows 10 and 11 (x64 and ARM64) and updates itself. Pass for Linux comes as a .deb for Debian and Ubuntu, an .rpm for Fedora and openSUSE, and an AppImage for other distributions, on x86_64 and arm64. Both are the same vault as the web app, encrypted on your computer before anything is sent. Get them from <a href="#download">Download</a>.</p></details>
           <details><summary>Windows warns me before installing Pass. Is it safe?</summary><p>Microsoft SmartScreen can warn about new apps it hasn't seen many people install yet. Check that you downloaded the installer from vaultspec.me or the <a href="https://github.com/VaultSpec/pass-windows/releases">VaultSpec/pass-windows releases</a>, then choose More info, then Run anyway. The app is open source, so you can also build it yourself.</p></details>
           <details><summary>How do the Linux packages get updates?</summary><p>The AppImage updates itself. For the .deb and .rpm, install the newer package from the <a href="#download">Download</a> section when a new version comes out.</p></details>
-          <details><summary>Does Pass cost anything?</summary><p>Pass is free for personal use, with no ads. Organisations <a href="/pricing/">pay for each person</a>, after a free trial.</p></details>
+          <details><summary>Does Pass cost anything?</summary><p>There's no charge for personal use for now, and no ads. If that changes, we'll email you first. Organisations <a href="/pricing/">pay for each person</a>, after a free trial.</p></details>
         </div>
       </div>
     </section>
