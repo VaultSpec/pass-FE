@@ -10,6 +10,8 @@ import type { Policies } from './recovery'
 
 export const PASS_API = import.meta.env.VITE_PASS_API ?? '/pass'
 export const CLOUD_API = import.meta.env.VITE_CLOUD_API ?? '/cloud'
+/** Cloud's root, for the shared account client (/v1/auth/* and /v2/*). */
+export const ACCOUNT_API = import.meta.env.VITE_ACCOUNT_API ?? '/account-api'
 const DEVICE = 'Web browser'
 
 export class ApiError extends Error {
@@ -282,8 +284,9 @@ export const cloud = {
     request(CLOUD_API, 'POST', '/auth/refresh', { refreshToken }) as Promise<CloudTokens>,
   changePassword: (access: string, currentPassword: string, newPassword: string) =>
     request(CLOUD_API, 'POST', '/account/password', { currentPassword, newPassword }, access) as Promise<CloudTokens>,
-  verifyPassword: (access: string, password: string) =>
-    request(CLOUD_API, 'POST', '/account/verify-password', { password }, access),
+  /** Version 2 accounts prove the password with a reauth token from /v2/reauth instead. */
+  verifyPassword: (access: string, proof: string | { reauthToken: string }) =>
+    request(CLOUD_API, 'POST', '/account/verify-password', typeof proof === 'string' ? { password: proof } : proof, access),
   twoFactor: (access: string) => request(CLOUD_API, 'GET', '/account/2fa', undefined, access) as Promise<TwoFactorState>,
   totpSetup: (access: string, password: string, method: TotpMethod) =>
     request(CLOUD_API, 'POST', '/account/2fa/totp/setup', { password, method }, access) as Promise<TotpSetup>,
@@ -401,8 +404,8 @@ export class PassClient {
   changePassword = (body: { current_auth_key: string; unlock_mode: string; new: Record<string, unknown> }) =>
     this.call('POST', '/auth/password', body)
   /** Forgot the second password: replace it from this device, where the vault is open. */
-  resetSecondPassword = (body: { cloud_token: string; account_password: string; new: Record<string, unknown>; signature: Signature }) =>
-    this.call('POST', '/auth/second-password/reset', { ...body, unlock_mode: 'second_password' })
+  resetSecondPassword = (body: { cloud_token: string; account_password?: string; account_reauth_token?: string; new: Record<string, unknown>; signature: Signature; unlock_mode?: Account['unlock_mode'] }) =>
+    this.call('POST', '/auth/second-password/reset', { unlock_mode: 'second_password', ...body })
   deleteAccount = (authKey: string) => this.call('DELETE', '/auth/account', { auth_key: authKey })
 
   /** Everything since `since`, a page at a time: a large vault never has to fit in one answer. app=4: follows policies. */

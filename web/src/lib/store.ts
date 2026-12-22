@@ -11,7 +11,8 @@ import * as V from '../crypto/vsp'
 import * as Org from '../crypto/org'
 import * as L from '../crypto/links'
 import { argon2 } from '../crypto/kdf'
-import { ApiError, cloud, downloadBlob, PassClient, uploadBlob } from './api'
+import { ACCOUNT_API, ApiError, cloud, downloadBlob, PassClient, uploadBlob } from './api'
+import { AccountClient, AccountError, type Domain, type SignedIn } from '../account'
 import { Reporter } from './activity'
 import { isReadOnly } from './billing'
 import type { Account, Billing, BillingDetails, EventFilter, OrgEvent, Departure, DepartureItem, GivenVault, InviteResult, LostAccess, OrgVault, RemoteRecovery, StartAgain, MemberRole, MyOrgInvite, MyTeam, OrgDashboard, OrgInvite, OrgPerson, RemoteInvite, RemoteOrg, RemoteItem, RemoteLink, RemoteTeam, SharedVault, PersonAccess, TeamRoute, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
@@ -118,11 +119,15 @@ export type Phase =
   | { name: 'signIn' }
   | { name: 'verify'; email: string; totp: boolean }
   | { name: 'approve'; email: string; number: number; requestId: string; pollToken: string; expiresAt: string }
-  | { name: 'recoveryKit'; recoveryKey: string }
+  /** kind 'account': the VaultSpec account's recovery key (version 2), which also reaches the vault. */
+  | { name: 'recoveryKit'; recoveryKey: string; kind?: 'pass' | 'account' }
   | { name: 'unlock'; mode: Account['unlock_mode']; previous: boolean }
   | { name: 'unlocked' }
 
-interface Saved { email: string; refreshToken: string; cloudRefresh?: string; account: Account }
+interface Saved { email: string; refreshToken: string; cloudRefresh?: string; account: Account; v2?: boolean }
+
+/** VaultSpec accounts, version 2: OPAQUE sign-in, usernames, one recovery key for every app. */
+const accounts = new AccountClient({ baseUrl: ACCOUNT_API, app: 'pass', device: 'web' })
 
 const SAVED_KEY = 'vsp.web.session'
 const SELECTED_KEY = 'vsp.web.selectedVault'
@@ -208,6 +213,9 @@ function saveSaved(host: StoreHost, value: Saved | null, remember: boolean) {
 
 export class Failure extends Error {}
 
+/** A version 2 password check that failed. */
+const isWrongPassword = (e: unknown) => e instanceof AccountError && (e.code === 'login_failed' || e.status === 401)
+
 const RANK: Role[] = ['viewer', 'editor', 'admin', 'owner']
 const KEY_CHANGED = 'This vault’s key is being changed. Try again in a moment.'
 const KEY_UNCHECKED = 'This vault’s new key couldn’t be checked, so nothing was saved. Sync and try again, or ask whoever manages the vault.'
@@ -262,7 +270,18 @@ export class PassStore {
     recovery?: { authKey: string; accountKey: Uint8Array }
     /** New keys for an account that starts again. */
     again?: V.NewAccount
+    /** Version 2 two-step sign-in, waiting for the code. */
+    twoFactor?: (code: string) => Promise<SignedIn>
+    /** What the account recovery kit's Continue does. */
+    afterKit?: () => Promise<void>
   } = {}
+  /** Whether the signed-in VaultSpec account is version 2. Its password checks go through /v2/reauth. */
+  private accountV2 = false
+  /** The version 2 sign-in, with the account key, until the vault locks. Seals Pass's key under the account key. */
+  private v2: SignedIn | null = null
+  private v2Check: Promise<boolean> | null = null
+  /** Whether Cloud has version 2 accounts on: null until checked. Sign-up asks for a username when it does. */
+  accountsV2: boolean | null = null
   private cloudRefresh: string | null = null
   private listeners = new Set<() => void>()
   private version = 0
@@ -286,6 +305,7 @@ export class PassStore {
       this.email = saved.email
       this.account = saved.account
       this.cloudRefresh = saved.cloudRefresh ?? null
+      this.accountV2 = saved.v2 ?? false
       this.api.refreshToken = saved.refreshToken
       this.phase = { name: 'unlock', mode: saved.account.unlock_mode, previous: false }
     }
@@ -313,8 +333,40 @@ export class PassStore {
     this.changed()
   }
 
+  /** Whether a username can be taken, for the sign-up form. */
+  checkName(name: string) { return accounts.checkName(name) }
+
+  /** Checks once whether Cloud has version 2 accounts on. */
+  checkAccounts(): Promise<boolean> {
+    this.v2Check ??= accounts.available().then((on) => {
+      this.accountsV2 = on
+      this.changed()
+      return on
+    })
+    return this.v2Check
+  }
+
+  /**
+   * A username, address or (older accounts) email, and the password. Version 2 accounts sign in with OPAQUE, so the
+   * password never leaves the device; version 1 accounts sign in the old way, then move to version 2.
+   */
+  async signIn(name: string, password: string) {
+    if (await this.checkAccounts()) {
+      const r = await accounts.signIn(name.trim(), password)
+      if (r.status === 'signed_in') return this.finishSignInV2(r, password)
+      if (r.status === 'two_factor_required') {
+        this.pending = { password, twoFactor: r.complete }
+        this.email = name.trim()
+        this.phase = { name: 'verify', email: this.email, totp: true }
+        return this.changed()
+      }
+      if (!r.legacy) throw new Failure('Wrong username or password.')
+    }
+    return this.signInV1(name, password)
+  }
+
   /** Password first; then approval on the user's phone if they have one set up, or a code. */
-  async signIn(email: string, password: string) {
+  private async signInV1(email: string, password: string) {
     const result = await cloud.login(email.trim(), password, true)
     this.pending = { password }
     this.email = email.trim()
@@ -328,7 +380,7 @@ export class PassStore {
   async requestApprovalAgain() {
     const password = this.pending.password
     if (!password) return this.backToSignIn()
-    await this.signIn(this.email, password)
+    await this.signInV1(this.email, password)
   }
 
   /** From the approval screen: an emailed or authenticator code instead. */
@@ -349,6 +401,15 @@ export class PassStore {
     if (result.status !== 'approved') return false
     await this.finishSignIn(result, password)
     return true
+  }
+
+  /** A version 2 account: a username, and keys made on this device. Shows the account's recovery key next. */
+  async createAccount(name: string, domain: Domain, password: string) {
+    const made = await accounts.signUp({ name, domain, password })
+    this.email = made.account.addresses.find((a) => a.main)?.address ?? name
+    this.pending = { password, afterKit: () => this.finishSignInV2(made, password) }
+    this.phase = { name: 'recoveryKit', recoveryKey: made.recoveryKey, kind: 'account' }
+    this.changed()
   }
 
   async createCloudAccount(email: string, password: string) {
@@ -372,7 +433,26 @@ export class PassStore {
   async verify(code: string) {
     const password = this.pending.password
     if (!password) return this.backToSignIn()
-    await this.finishSignIn(await cloud.verify(this.email, password, code.trim()), password)
+    const twoFactor = this.pending.twoFactor
+    if (twoFactor) return this.finishSignInV2(await twoFactor(code.replace(/\s/g, '')), password)
+    const tokens = await cloud.verify(this.email, password, code.trim())
+    // Cloud has version 2 on: this version 1 account moves to it now, with the password just checked
+    if (await this.checkAccounts()) {
+      const session = { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }
+      const up = await accounts.upgrade(session, password)
+      this.accountV2 = true
+      this.v2 = { session, account: up.account, accountKey: up.accountKey }
+      this.pending = { password, afterKit: () => this.finishSignIn(tokens, password) }
+      this.phase = { name: 'recoveryKit', recoveryKey: up.recoveryKey, kind: 'account' }
+      return this.changed()
+    }
+    await this.finishSignIn(tokens, password)
+  }
+
+  private async finishSignInV2(signedIn: SignedIn, password: string) {
+    this.accountV2 = true
+    this.v2 = signedIn
+    await this.finishSignIn(signedIn.session, password)
   }
 
   /** After the second step: a Pass session, then the vault. */
@@ -383,6 +463,8 @@ export class PassStore {
     if (!result.session) {
       const created = await V.createAccount(password, this.host.argon2)
       this.pending = { password, signUp: created, cloudAccess: tokens.accessToken }
+      // The account's recovery key reaches the vault (its key is sealed under the account key), so no second kit
+      if (this.v2) return this.finishSignUp()
       this.phase = { name: 'recoveryKit', recoveryKey: V.recoveryKeyToText(created.recoveryKey) }
       return this.changed()
     }
@@ -395,7 +477,11 @@ export class PassStore {
     try {
       await this.openAccount(password)
     } catch {
-      // The account password was reset by email since the vault was last sealed with it
+      // The account password changed (or was recovered) since the vault was last sealed with it
+      if (await this.resealFromAccountKey(password).catch(() => false)) {
+        this.pending = {}
+        return this.ready()
+      }
       this.phase = { name: 'unlock', mode: 'account', previous: true }
       this.pending = {}
       return this.changed()
@@ -405,6 +491,9 @@ export class PassStore {
   }
 
   async finishSignUp() {
+    // Kept until it works, so Continue can be pressed again after a failure
+    const afterKit = this.pending.afterKit
+    if (afterKit) return afterKit()
     const { signUp, cloudAccess } = this.pending
     if (!signUp || !cloudAccess) return this.backToSignIn()
     let access = cloudAccess
@@ -429,7 +518,7 @@ export class PassStore {
     this.api.adopt(session)
     saveSaved(this.host, {
       email: session.account.email, refreshToken: session.refresh_token,
-      cloudRefresh: this.cloudRefresh ?? undefined, account: session.account,
+      cloudRefresh: this.cloudRefresh ?? undefined, account: session.account, v2: this.accountV2 || undefined,
     } satisfies Saved, this.remember)
   }
 
@@ -491,7 +580,7 @@ export class PassStore {
     if (!recovery) throw new Failure('Start again with your recovery key.')
     if (unlockMode === 'account') {
       try {
-        await cloud.verifyPassword(await this.cloudAccess(), password)
+        await this.accountPasswordProof(password)
       } catch {
         throw new Failure('Your account password isn’t right.')
       }
@@ -518,7 +607,7 @@ export class PassStore {
   /** New keys, sealed with the account password. Returns the new recovery key, to save first. */
   async startAgainPrepare(password: string): Promise<string> {
     try {
-      await cloud.verifyPassword(await this.cloudAccess(), password)
+      await this.accountPasswordProof(password)
     } catch {
       throw new Failure('Your account password isn’t right.')
     }
@@ -558,7 +647,49 @@ export class PassStore {
     await this.ready()
   }
 
+  /**
+   * Version 2: Pass's account key, sealed under the VaultSpec account key, so the account's recovery key (and a
+   * password changed elsewhere) can still open the vault. Stored once per account key.
+   */
+  private async linkPassKey() {
+    const v2 = this.v2
+    if (!v2 || !this.accountKey) return
+    let stored: Uint8Array | null = null
+    try { stored = accounts.openProductKey(v2, 'pass') } catch { /* sealed under an older account key */ }
+    if (stored && V.b64(stored) === V.b64(this.accountKey)) return
+    try {
+      this.v2 = { ...v2, account: await accounts.setProductKey(v2, 'pass', this.accountKey) }
+    } catch { /* tried again at the next sign-in */ }
+  }
+
+  /**
+   * The vault was sealed with an earlier account password. With a version 2 sign-in, Pass's key comes from the
+   * account key instead, and the vault is sealed again with the current password. False if that isn't possible.
+   */
+  private async resealFromAccountKey(password: string): Promise<boolean> {
+    const v2 = this.v2
+    const account = this.account
+    if (!v2 || !account) return false
+    const key = accounts.openProductKey(v2, 'pass')
+    if (!key) return false
+    const json = await V.decryptJSON<V.KeysJSON>(key, account.private_keys, V.AAD.privateKeys)
+    const privateKeys = V.keysFromJSON(json)
+    const creds = await V.newCredentials(password, key, this.host.argon2)
+    const signature = V.sign(privateKeys, V.resetUnlockMessage(account.user_id, V.unb64(creds.salt), V.unb64(creds.auth_key)))
+    const reauthToken = await accounts.reauth(v2.session, password)
+    await this.api.resetSecondPassword({
+      cloud_token: v2.session.accessToken, account_reauth_token: reauthToken, new: creds, signature, unlock_mode: 'account',
+    })
+    this.accountKey = key
+    this.privateKeys = privateKeys
+    this.fingerprint = V.fingerprint(V.publicKeysOf(privateKeys))
+    this.account = { ...account, kdf: creds.kdf, salt: creds.salt, account_key_password: creds.account_key_password, unlock_mode: 'account' }
+    this.persist({ account: this.account })
+    return true
+  }
+
   private async ready() {
+    void this.linkPassKey()
     this.phase = { name: 'unlocked' }
     await this.loadGenerated()
     this.changed()
@@ -591,6 +722,7 @@ export class PassStore {
     this.keyCache.clear()
     this.revision = 0
     this.pending = {}
+    this.v2 = null
     if (this.account) this.phase = { name: 'unlock', mode: this.account.unlock_mode, previous: false }
     this.changed()
   }
@@ -607,6 +739,7 @@ export class PassStore {
     if (this.account) try { this.host.local?.removeItem(GENERATED_KEY(this.account.user_id)) } catch { /* storage blocked */ }
     this.lock()
     this.account = null
+    this.accountV2 = false
     this.cloudRefresh = null
     this.cloudToken = null
     this.api.access = null
@@ -1993,6 +2126,19 @@ export class PassStore {
     return value
   }
 
+  /**
+   * Checks the VaultSpec account password; throws if it's wrong. Version 1 accounts send it to Cloud; version 2
+   * accounts prove it with OPAQUE (/v2/reauth), and the reauth token stands in for it at Pass.
+   */
+  private async accountPasswordProof(password: string, access?: string): Promise<{ account_password: string } | { account_reauth_token: string }> {
+    const token = access ?? await this.cloudAccess()
+    if (this.accountV2) {
+      return { account_reauth_token: await accounts.reauth({ accessToken: token, refreshToken: '' }, password) }
+    }
+    await cloud.verifyPassword(token, password)
+    return { account_password: password }
+  }
+
   private async currentAuthKey(password: string) {
     return V.b64(V.deriveAuthKey(await this.masterKey(password)))
   }
@@ -2013,7 +2159,18 @@ export class PassStore {
       throw new Failure('Your current password isn’t right.')
     }
     const access = await this.cloudAccess()
-    const t = await cloud.changePassword(access, current, next)
+    let t: { refreshToken: string }
+    if (this.accountV2) {
+      const session = { accessToken: access, refreshToken: this.cloudRefresh ?? '' }
+      try {
+        t = await accounts.changePassword({ session, account: this.v2?.account ?? await accounts.getAccount(session) }, current, next)
+      } catch (e) {
+        if (isWrongPassword(e)) throw new Failure('Your current password isn’t right.')
+        throw e
+      }
+    } else {
+      t = await cloud.changePassword(access, current, next)
+    }
     this.cloudRefresh = t.refreshToken
     this.cloudToken = null
     this.persist({ cloudRefresh: t.refreshToken })
@@ -2045,9 +2202,10 @@ export class PassStore {
     const creds = await V.newCredentials(second, this.accountKey, this.host.argon2)
     const signature = V.sign(this.privateKeys, V.resetUnlockMessage(this.account!.user_id, V.unb64(creds.salt), V.unb64(creds.auth_key)))
     try {
-      await this.api.resetSecondPassword({ cloud_token: access, account_password: accountPassword, new: creds, signature })
+      const proof = await this.accountPasswordProof(accountPassword, access)
+      await this.api.resetSecondPassword({ cloud_token: access, ...proof, new: creds, signature })
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'invalid_credentials') throw new Failure('Your account password isn’t right.')
+      if ((e instanceof ApiError && e.code === 'invalid_credentials') || isWrongPassword(e)) throw new Failure('Your account password isn’t right.')
       throw e
     }
     this.account = { ...this.account!, kdf: creds.kdf, salt: creds.salt, account_key_password: creds.account_key_password }
@@ -2059,7 +2217,7 @@ export class PassStore {
     if (!(await this.checkPassword(second))) throw new Failure('Your second password isn’t right.')
     const access = await this.cloudAccess()
     try {
-      await cloud.verifyPassword(access, accountPassword)
+      await this.accountPasswordProof(accountPassword, access)
     } catch {
       throw new Failure('Your account password isn’t right.')
     }

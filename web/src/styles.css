@@ -753,3 +753,12 @@ button.set-row:hover { background: var(--raised); }
 .score-arc { transition: stroke-dashoffset 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @media (max-width: 480px) { .health-head { flex-direction: column; text-align: center; } .health-counts { justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .score-arc { transition: none; } }
+
+/* Sign-up: username @ domain on one line */
+.name-field { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+.name-field .name-at { color: var(--muted); font-weight: 500; }
+.name-field .select { width: auto; }
+@media (max-width: 420px) {
+  .name-field { grid-template-columns: minmax(0, 1fr) auto; }
+  .name-field .name-at { display: none; }
+}
