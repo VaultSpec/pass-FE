@@ -196,6 +196,9 @@ main { overflow-x: clip; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 36px; }
 .release-note { display: inline-flex; align-items: center; gap: 10px; margin-top: 28px; padding: 6px 14px 6px 6px; border-radius: 999px; border: 1px solid var(--navy-line-strong); color: var(--on-navy-muted); text-decoration: none; font-size: .9375rem; }
 .release-note b { padding: 2px 9px; border-radius: 999px; background: var(--ember); color: #fff; font-size: .75rem; font-weight: 700; letter-spacing: .02em; }
+.release-note b time { white-space: nowrap; }
+/* What opens on launch day, where its button will be */
+.launch { display: inline-flex; align-items: center; justify-content: center; gap: .3em; min-height: 46px; margin: 0; padding: 8px 20px; border-radius: 10px; border: 1px solid var(--line-strong); font-weight: 600; text-align: center; }
 .release-note:hover { color: var(--on-navy); border-color: var(--on-navy-faint); }
 .cover-meta { margin-top: 16px; font-size: .9375rem; color: var(--on-navy-faint); }
 .cover-foot { border-top: 1px solid var(--navy-line); }
@@ -403,7 +406,9 @@ main { overflow-x: clip; }
 .plan-card .plan-note { font-size: .9375rem; color: var(--muted); }
 .plan-price b { font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; margin-right: 6px; }
 .plan-card ul { margin: 22px 0 28px; }
-.plan-card .btn { margin-top: auto; text-decoration: none; }
+.plan-card .btn, .plan-card .launch { margin-top: auto; }
+.plan-card .btn { text-decoration: none; }
+.plan-card ul + .plan-note { margin: 0 0 20px; }
 .legal-body .plan-card .btn-primary { color: #fff; }
 .legal-body .plan-card .btn-ghost { color: var(--text); }
 .legal-body > .plan-note { margin-top: 18px; font-size: .9375rem; }
