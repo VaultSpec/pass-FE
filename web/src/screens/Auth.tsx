@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ArrowLeft, Download, ShieldCheck } from 'lucide-react'
 import type { StartAgain as StartAgainLoss } from '../lib/api'
+import { nameFormatProblem, nameProblemText, type Domain } from '../account'
 import { passStore, useStore } from '../lib/store'
 import { isStartingTrial } from '../lib/trial'
 import { Button, ErrorText, Field, Logo, PasswordInput, Spinner, useCopy } from '../ui/kit'
@@ -44,7 +45,10 @@ export function SignIn() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const { working, error, setError, run } = useAction()
-  const { remember } = useStore()
+  const { remember, accountsV2 } = useStore()
+  useEffect(() => { void passStore.checkAccounts() }, [])
+  // Version 2 accounts are made with a username, on their own screen
+  if (creating && accountsV2) return <CreateAccount trial={trial} onSignIn={() => setCreating(false)} />
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (creating && password.length < 10) return setError('Use at least 10 characters.')
@@ -55,14 +59,17 @@ export function SignIn() {
       step={trialStep(1)}
       title={creating ? (trial ? 'Create your admin account' : 'Create your account') : 'Sign in to VaultSpec Pass'}
       subtitle={trial ? (creating ? 'Free for 14 days. No card needed.' : 'The account you sign in with becomes your organisation’s admin account.')
-        : creating ? 'One VaultSpec account for Pass and Authenticator.' : 'Use your VaultSpec account, the same one as VaultSpec Authenticator.'}
+        : creating ? 'One VaultSpec account for Pass and Authenticator.'
+        : accountsV2 ? 'Use your VaultSpec username or address. Signed up with an email before? That works too.'
+        : 'Use your VaultSpec account, the same one as VaultSpec Authenticator.'}
       foot={creating
         ? <>Already have an account? <button className="link-btn" onClick={() => { setCreating(false); setError(null) }}>Sign in</button></>
         : <>New to VaultSpec? <button className="link-btn" onClick={() => { setCreating(true); setError(null) }}>Create an account</button></>}
     >
       <form className="stack" style={{ gap: 16 }} onSubmit={submit}>
-        <Field label={trial && creating ? 'Work email' : 'Email'} hint={trial && creating ? 'This email will be your admin account. You can add more admins later.' : undefined}>
-          <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoFocus required />
+        <Field label={trial && creating ? 'Work email' : accountsV2 && !creating ? 'Username or email' : 'Email'} hint={trial && creating ? 'This email will be your admin account. You can add more admins later.' : undefined}>
+          <input className="input" type={accountsV2 && !creating ? 'text' : 'email'} value={email} onChange={(e) => setEmail(e.target.value)}
+            autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus required />
         </Field>
         <Field label="Password" hint={creating ? 'At least 10 characters. Your vault is encrypted with it, so pick one you’ll remember.' : undefined}>
           <PasswordInput value={password} onChange={setPassword} autoComplete={creating ? 'new-password' : 'current-password'} mono={false} />
@@ -76,6 +83,80 @@ export function SignIn() {
         <ErrorText>{error}</ErrorText>
         <Button size="lg" block working={working} disabled={!email || !password}>{creating ? 'Create Account' : 'Continue'}</Button>
         {creating ? <p className="hint" style={{ textAlign: 'center' }}>By creating an account, you agree to the <a className="link-btn" href="https://vaultspec.me/terms/" target="_blank" rel="noreferrer">terms</a> and <a className="link-btn" href="https://vaultspec.me/privacy/" target="_blank" rel="noreferrer">privacy policy</a>.</p> : null}
+      </form>
+    </AuthFrame>
+  )
+}
+
+const DOMAINS: Domain[] = ['vaultspecmail.com', 'vaultspec.me']
+type NameCheck = { state: 'idle' | 'checking' } | { state: 'ok'; address: string } | { state: 'bad'; text: string }
+
+/** A version 2 account: pick a username, then a password. Keys are made here; the password never leaves. */
+function CreateAccount({ trial, onSignIn }: { trial: boolean; onSignIn: () => void }) {
+  const [name, setName] = useState('')
+  const [domain, setDomain] = useState<Domain>('vaultspecmail.com')
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [check, setCheck] = useState<NameCheck>({ state: 'idle' })
+  const { working, error, setError, run } = useAction()
+
+  useEffect(() => {
+    const typed = name.trim()
+    if (!typed) return setCheck({ state: 'idle' })
+    const problem = nameFormatProblem(typed)
+    if (problem) return setCheck({ state: 'bad', text: nameProblemText[problem] })
+    setCheck({ state: 'checking' })
+    let live = true
+    const timer = setTimeout(async () => {
+      try {
+        const r = await passStore.checkName(typed)
+        if (!live) return
+        setCheck(r.status === 'available' ? { state: 'ok', address: `${r.name}@${domain}` }
+          : r.status === 'taken' ? { state: 'bad', text: 'That name is taken. Try another.' }
+          : { state: 'bad', text: nameProblemText[r.problem] })
+      } catch {
+        if (live) setCheck({ state: 'idle' })
+      }
+    }, 350)
+    return () => { live = false; clearTimeout(timer) }
+  }, [name, domain])
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (password.length < 10) return setError('Use at least 10 characters.')
+    if (password !== confirm) return setError('The passwords don’t match.')
+    void run(() => passStore.createAccount(name.trim(), domain, password))
+  }
+  const other = DOMAINS.find((d) => d !== domain)!
+  return (
+    <AuthFrame step={trialStep(1)} title={trial ? 'Create your admin account' : 'Create your VaultSpec account'}
+      subtitle={trial ? 'Free for 14 days. No card needed.' : 'One account for Pass, Authenticator and the VaultSpec apps to come.'}
+      foot={<>Already have an account? <button className="link-btn" onClick={onSignIn}>Sign in</button></>}>
+      <form className="stack" style={{ gap: 16 }} onSubmit={submit}>
+        <Field label="Username" hint={check.state === 'ok'
+          ? <span style={{ color: 'var(--success)' }}>{check.address} is yours to take. {name.trim().toLowerCase()}@{other} comes with it.</span>
+          : check.state === 'bad' ? <span style={{ color: 'var(--danger)' }}>{check.text}</span>
+          : 'Letters, digits and . - _ · 3 to 32 characters. It’s how you sign in, and your address for VaultSpec Mail.'}>
+          <div className="name-field">
+            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="yourname" aria-label="Username"
+              autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={32} autoFocus required />
+            <span className="name-at" aria-hidden="true">@</span>
+            <select className="select" value={domain} onChange={(e) => setDomain(e.target.value as Domain)} aria-label="Domain">
+              {DOMAINS.map((d) => <option key={d}>{d}</option>)}
+            </select>
+          </div>
+        </Field>
+        <Field label="Password" hint="At least 10 characters. It unlocks your account and your vault, and never reaches VaultSpec.">
+          <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" mono={false} />
+        </Field>
+        <Field label="Type it again">
+          <PasswordInput value={confirm} onChange={setConfirm} autoComplete="new-password" mono={false} />
+        </Field>
+        <ErrorText>{error}</ErrorText>
+        <Button size="lg" block working={working} disabled={check.state !== 'ok' || !password || !confirm}>
+          {working ? 'Making your keys…' : 'Create Account'}
+        </Button>
+        <p className="hint" style={{ textAlign: 'center' }}>By creating an account, you agree to the <a className="link-btn" href="https://vaultspec.me/terms/" target="_blank" rel="noreferrer">terms</a> and <a className="link-btn" href="https://vaultspec.me/privacy/" target="_blank" rel="noreferrer">privacy policy</a>.</p>
       </form>
     </AuthFrame>
   )
@@ -207,20 +288,25 @@ function CodeDigits({ email, totp, onRecovery }: { email: string; totp: boolean;
   )
 }
 
-export function RecoveryKit({ recoveryKey }: { recoveryKey: string }) {
+export function RecoveryKit({ recoveryKey, kind = 'pass' }: { recoveryKey: string; kind?: 'pass' | 'account' }) {
   const [saved, setSaved] = useState(false)
   const { working, error, run } = useAction()
   const copy = useCopy()
+  const account = kind === 'account'
   const download = () => {
-    const text = `VaultSpec Pass recovery kit\n\nAccount: ${passStore.email}\nRecovery key: ${recoveryKey}\n\nKeep this somewhere safe and offline. With it you can get back into your vault if you forget your password.\n`
+    const text = account
+      ? `VaultSpec recovery kit\n\nAccount: ${passStore.email}\nRecovery key: ${recoveryKey}\n\nKeep this somewhere safe and offline. If you forget your password, it gets you back into your VaultSpec account and every VaultSpec app, your Pass vault included.\n`
+      : `VaultSpec Pass recovery kit\n\nAccount: ${passStore.email}\nRecovery key: ${recoveryKey}\n\nKeep this somewhere safe and offline. With it you can get back into your vault if you forget your password.\n`
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
-    a.download = 'VaultSpec Pass Recovery Kit.txt'
+    a.download = account ? 'VaultSpec Recovery Kit.txt' : 'VaultSpec Pass Recovery Kit.txt'
     a.click()
     URL.revokeObjectURL(a.href)
   }
   return (
-    <AuthFrame step={trialStep(2)} title="Save your recovery key" subtitle="If you forget your password, this key is the only way back into your vault. We can’t reset it for you.">
+    <AuthFrame step={trialStep(2)} title="Save your recovery key" subtitle={account
+      ? 'If you forget your password, this key gets you back into your VaultSpec account and your vault. We can’t reset it for you.'
+      : 'If you forget your password, this key is the only way back into your vault. We can’t reset it for you.'}>
       <div className="recovery-key" aria-label="Recovery key">{recoveryKey}</div>
       <div className="row" style={{ justifyContent: 'center' }}>
         <Button variant="secondary" size="sm" onClick={() => copy(recoveryKey, 'Recovery key copied')}>Copy</Button>
@@ -232,7 +318,7 @@ export function RecoveryKit({ recoveryKey }: { recoveryKey: string }) {
       </label>
       <ErrorText>{error}</ErrorText>
       <Button size="lg" block disabled={!saved} working={working} onClick={() => run(() => passStore.finishSignUp())}>
-        <ShieldCheck size={18} />{isStartingTrial() ? 'Continue' : 'Create My Vault'}
+        <ShieldCheck size={18} />{isStartingTrial() || account ? 'Continue' : 'Create My Vault'}
       </Button>
     </AuthFrame>
   )

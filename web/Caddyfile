@@ -40,6 +40,14 @@
 		}
 	}
 
+	# VaultSpec accounts, version 2 (/v2) plus the session routes the shared account client uses (/v1/auth/*)
+	handle_path /account-api/* {
+		reverse_proxy {$CLOUD_UPSTREAM:http://api.railway.internal:8080} {
+			header_up Host api.vaultspec.in
+			header_down -Server
+		}
+	}
+
 	# pass.vaultspec.me: the web app, at the root
 	@app host pass.vaultspec.me
 	handle @app {

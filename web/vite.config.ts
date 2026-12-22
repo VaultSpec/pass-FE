@@ -25,6 +25,7 @@ export default defineConfig({
     proxy: {
       '/pass': { target: PASS, changeOrigin: true, rewrite: (p) => p.replace(/^\/pass/, '') },
       '/cloud': { target: CLOUD, changeOrigin: true, rewrite: (p) => p.replace(/^\/cloud/, '/v1') },
+      '/account-api': { target: CLOUD, changeOrigin: true, rewrite: (p) => p.replace(/^\/account-api/, '') },
     },
   },
   preview: {
@@ -32,6 +33,7 @@ export default defineConfig({
     proxy: {
       '/pass': { target: PASS, changeOrigin: true, rewrite: (p) => p.replace(/^\/pass/, '') },
       '/cloud': { target: CLOUD, changeOrigin: true, rewrite: (p) => p.replace(/^\/cloud/, '/v1') },
+      '/account-api': { target: CLOUD, changeOrigin: true, rewrite: (p) => p.replace(/^\/account-api/, '') },
     },
   },
   // vaultspec.me serves the company page (/), the Pass and Authenticator pages (/pass/, /authenticator/), the privacy policy (/privacy/) and the docs (/docs/).
