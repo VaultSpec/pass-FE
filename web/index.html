@@ -45,6 +45,7 @@
           <summary>Products</summary>
           <div class="drop-panel products">
             <a class="drop-item" href="https://mail.vaultspec.me/"><img src="/landing/mail.svg" alt="" width="40" height="40" /><b>VaultSpec Mail</b><span>Encrypted email, sorted on your device</span></a>
+            <a class="drop-item" href="/#drive"><img src="/landing/drive.svg" alt="" width="40" height="40" /><b>VaultSpec Drive <span class="soon">11 Feb 2027</span></b><span>Files and photos, encrypted on your device</span></a>
             <a class="drop-item" href="/pass/"><img src="/logo.svg" alt="" width="40" height="40" /><b>VaultSpec Pass</b><span>Passwords, passkeys, codes and SSH keys</span></a>
             <a class="drop-item" href="/authenticator/"><img src="/landing/authenticator.svg" alt="" width="40" height="40" /><b>VaultSpec Authenticator</b><span>Two-factor codes, offline, no account needed</span></a>
             <a class="drop-item" href="/#business"><img src="/landing/art/seal-business.svg" alt="" width="40" height="40" /><b>VaultSpec for Business</b><span>Pass for your whole team, with an admin panel</span></a>
@@ -80,6 +81,7 @@
           <nav class="menu-panel" aria-label="Site">
             <p>Products</p>
             <a href="https://mail.vaultspec.me/">VaultSpec Mail</a>
+            <a href="/#drive">VaultSpec Drive</a>
             <a href="/pass/">VaultSpec Pass</a>
             <a href="/authenticator/">VaultSpec Authenticator</a>
             <a href="/#business">VaultSpec for Business</a>
@@ -107,14 +109,14 @@
       <div class="cover-art" aria-hidden="true"><img src="/landing/art/rosette.svg" alt="" width="920" height="920" fetchpriority="high" /></div>
       <div class="wrap">
         <h1 id="cover-title">Security you can <span class="iris">check for yourself.</span></h1>
-        <p class="lede">VaultSpec makes the apps that guard your accounts: passwords, passkeys, two-factor codes and SSH keys. Everything is encrypted on your device before it goes anywhere, and every line of the apps is public.</p>
+        <p class="lede">VaultSpec makes apps for what you keep private: your email, your files and photos, your passwords and your two-factor codes. Everything is encrypted on your device before it goes anywhere, and every line of the apps is public.</p>
         <div class="actions">
           <a class="btn btn-primary" href="#products">See our apps</a>
           <a class="btn btn-ghost" href="#security">How we protect your data</a>
         </div>
         <a class="release-note" href="/pricing/">
           <b><time datetime="2027-02-11">11 February 2027</time></b>
-          <span>Pass launches for you and for your business</span>
+          <span>Pass, Mail and Drive launch together</span>
         </a>
       </div>
       <div class="cover-foot"><div class="wrap"><div class="micro" aria-hidden="true"></div></div></div>
@@ -123,7 +125,7 @@
     <section class="section" id="products" aria-labelledby="products-title">
       <div class="wrap">
         <div class="section-head">
-          <h2 id="products-title">Three apps, one account.</h2>
+          <h2 id="products-title">Four apps, one account.</h2>
           <p>Use one on its own or all of them together. One VaultSpec account signs you in to each, and they all follow the same rules about your data.</p>
         </div>
 
@@ -134,12 +136,27 @@
               <div class="product-name"><img src="/landing/mail.svg" alt="" width="52" height="52" /><h3>VaultSpec Mail <span class="tag-soon">Early access</span><small>Encrypted email</small></h3></div>
               <p>Email sealed with post-quantum keys only your devices hold, and an inbox that sorts itself into Work, Transactional, Newsletters and more, on your device. Get name@vaultspecmail.com and name@vaultspec.me.</p>
               <ul class="platforms" aria-label="Available on"><li>Web</li><li>Apps coming later</li></ul>
+              <p class="product-launch">Launches <time datetime="2027-02-11">11 February 2027</time></p>
               <div class="actions">
                 <a class="btn btn-primary" href="https://mail.vaultspec.me/">Explore Mail</a>
                 <a class="link-arrow" href="https://mail.vaultspec.me/app/#signup">Create your address</a>
               </div>
             </div>
             <div class="product-shot"><img src="/landing/screenshots/mail-inbox-light.webp" width="2880" height="1800" loading="lazy" alt="VaultSpec Mail: sections on the left, the Primary inbox in the middle, and a message about a flat lease renewal open on the right." /></div>
+          </article>
+
+          <article class="product product-drive" id="drive">
+            <img class="product-seal" src="/landing/art/seal-drive.svg" alt="" width="240" height="240" loading="lazy" />
+            <div class="product-body">
+              <div class="product-name"><img src="/landing/drive.svg" alt="" width="52" height="52" /><h3>VaultSpec Drive <span class="tag-soon">Coming soon</span><small>Encrypted files and photos</small></h3></div>
+              <p>Files and photos encrypted on your device before they upload, names and thumbnails included. Back up your camera, keep files for offline use, and share links whose key never reaches us. Every account starts with 5 GB, shared with Mail.</p>
+              <ul class="platforms" aria-label="Coming to"><li>Web</li><li>Android</li><li>Mac</li><li>iPhone, Windows &amp; Linux later</li></ul>
+              <p class="product-launch">Launches <time datetime="2027-02-11">11 February 2027</time></p>
+              <div class="actions">
+                <a class="link-arrow" href="https://github.com/VaultSpec/vaultspec-drive">Read the source</a>
+              </div>
+            </div>
+            <div class="product-shot"><img src="/landing/screenshots/drive-files-light.webp" width="2880" height="1800" loading="lazy" alt="VaultSpec Drive with sample files: places on the left, and My files listing folders for documents, a shared Goa trip, photos and taxes." /></div>
           </article>
 
           <article class="product product-pass">
@@ -291,6 +308,7 @@
         <nav aria-label="Products">
           <b>Products</b>
           <a href="https://mail.vaultspec.me/">VaultSpec Mail</a>
+          <a href="/#drive">VaultSpec Drive</a>
           <a href="/pass/">VaultSpec Pass</a>
           <a href="/authenticator/">VaultSpec Authenticator</a>
           <a href="/#business">VaultSpec for Business</a>

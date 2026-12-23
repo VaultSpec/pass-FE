@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="light" />
   <meta name="theme-color" content="#0e1a2b" />
-  <title>Privacy Policy: VaultSpec Pass</title>
-  <meta name="description" content="What VaultSpec Pass stores, what it can't read, and who helps run it. Your vault is encrypted on your device; we store only ciphertext." />
+  <title>Privacy Policy: VaultSpec Pass and Drive</title>
+  <meta name="description" content="What VaultSpec Pass and VaultSpec Drive store, what they can't read, and who helps run them. Your vault and files are encrypted on your device; we store only ciphertext." />
   <link rel="icon" href="/logo.svg" type="image/svg+xml" />
   <link rel="canonical" href="https://vaultspec.me/privacy/" />
   <link rel="preload" as="font" type="font/woff2" href="/landing/fonts/schibsted-grotesk-latin.woff2" crossorigin />
@@ -42,6 +42,7 @@
           <summary>Products</summary>
           <div class="drop-panel products">
             <a class="drop-item" href="https://mail.vaultspec.me/"><img src="/landing/mail.svg" alt="" width="40" height="40" /><b>VaultSpec Mail</b><span>Encrypted email, sorted on your device</span></a>
+            <a class="drop-item" href="/#drive"><img src="/landing/drive.svg" alt="" width="40" height="40" /><b>VaultSpec Drive <span class="soon">11 Feb 2027</span></b><span>Files and photos, encrypted on your device</span></a>
             <a class="drop-item" href="/pass/"><img src="/logo.svg" alt="" width="40" height="40" /><b>VaultSpec Pass</b><span>Passwords, passkeys, codes and SSH keys</span></a>
             <a class="drop-item" href="/authenticator/"><img src="/landing/authenticator.svg" alt="" width="40" height="40" /><b>VaultSpec Authenticator</b><span>Two-factor codes, offline, no account needed</span></a>
             <a class="drop-item" href="/#business"><img src="/landing/art/seal-business.svg" alt="" width="40" height="40" /><b>VaultSpec for Business</b><span>Pass for your whole team, with an admin panel</span></a>
@@ -77,6 +78,7 @@
           <nav class="menu-panel" aria-label="Site">
             <p>Products</p>
             <a href="https://mail.vaultspec.me/">VaultSpec Mail</a>
+            <a href="/#drive">VaultSpec Drive</a>
             <a href="/pass/">VaultSpec Pass</a>
             <a href="/authenticator/">VaultSpec Authenticator</a>
             <a href="/#business">VaultSpec for Business</a>
@@ -103,12 +105,13 @@
     <div class="wrap">
       <article class="legal-body">
         <h1>Privacy Policy</h1>
-        <p class="legal-meta">VaultSpec Pass · Last updated: December 2026</p>
+        <p class="legal-meta">VaultSpec Pass and VaultSpec Drive · Last updated: 24 December 2026</p>
 
         <p>VaultSpec Pass (“Pass”) is a password manager for iPhone, iPad, Mac, Windows, Linux, Android, the web at
           <a href="https://pass.vaultspec.me/">pass.vaultspec.me</a>, and as a browser extension for Chrome, Firefox and
           Safari. This policy covers all of them, and this website. Where
-          the apps differ, it says so. VaultSpec Authenticator has its own
+          the apps differ, it says so. VaultSpec Drive, launching on 11 February 2027, is covered in
+          <a href="#drive">its own section</a>. VaultSpec Authenticator has its own
           <a href="https://vaultspec.in/privacy">privacy policy</a>.</p>
 
         <div class="legal-callout">
@@ -295,6 +298,34 @@
           See “Paying for an organisation”.</p>
         <p>These companies may process data in countries other than your own.</p>
 
+        <h2 id="drive">VaultSpec Drive</h2>
+        <p>VaultSpec Drive (“Drive”) stores your files and photos, on the web and in apps for Android and Mac. It uses your
+          VaultSpec account, and its storage is shared with VaultSpec Mail. Everything below applies from its launch on
+          11 February 2027, and to anyone trying it before then.</p>
+        <p><b>We can't read your files.</b> Your device encrypts each file before it's uploaded, with keys that only your
+          devices hold. We store:</p>
+        <ul>
+          <li><b>Encrypted files and versions.</b> We can't read their contents, names, file types or thumbnails, or the
+            names of your folders. Up to the 25 newest versions of each file are kept.</li>
+          <li><b>The shape of your folder tree</b>: which item is inside which, without names.</li>
+          <li><b>Sizes and times</b>: the encrypted size of each version, for storage limits, and when items were created,
+            changed and moved to Trash.</li>
+          <li><b>Who you share with.</b> When you share a file or folder with someone, we store their VaultSpec address, the
+            address you shared it from, whether they can view or edit, and the key encrypted for them.</li>
+          <li><b>Links you share.</b> A link's key is in the part of the link after “#”, which browsers don't send to us,
+            so we can't open what it shares. For each link we store when it was made and its settings: when it ends, how many
+            downloads it allows, whether it has a password (not the password) and how many times it was downloaded.</li>
+        </ul>
+        <p>Search runs on your device, so we never see what you search for.</p>
+        <p><b>Photo backup</b> (Android) is off until you turn it on. It then reads the photos and videos from your camera on
+          your phone, encrypts them and uploads them to Camera uploads. So backup can run while Drive is locked, your phone
+          keeps a key that opens only Camera uploads in its secure hardware. Turning backup off, or signing out, deletes it.</p>
+        <p><b>Trash and deletion.</b> Items you delete stay in Trash for 30 days, then they and their versions are erased. When
+          you delete your VaultSpec account, all your files, versions, shares and links are erased, along with the encrypted
+          data in storage.</p>
+        <p>Drive's servers and encrypted file storage run on Amazon Web Services, which processes data only on our behalf.
+          Drive has no advertising, no analytics and no tracking in its apps, and we don't sell or share your data.</p>
+
         <h2>This website</h2>
         <p>vaultspec.me sets no cookies and has no analytics or third-party scripts. Railway, which hosts it, may keep
           connection logs.</p>
@@ -349,6 +380,7 @@
         <nav aria-label="Products">
           <b>Products</b>
           <a href="https://mail.vaultspec.me/">VaultSpec Mail</a>
+          <a href="/#drive">VaultSpec Drive</a>
           <a href="/pass/">VaultSpec Pass</a>
           <a href="/authenticator/">VaultSpec Authenticator</a>
           <a href="/#business">VaultSpec for Business</a>
