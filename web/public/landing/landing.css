@@ -151,6 +151,9 @@ main { overflow-x: clip; }
 .nav-cta { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .nav-cta .signin { color: var(--on-navy-muted); font-weight: 500; text-decoration: none; padding: 8px 10px; border-radius: 8px; }
 .nav-cta .signin:hover { color: var(--on-navy); }
+.nav-launch { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--navy-line-strong); color: var(--on-navy); font-size: .875rem; font-weight: 600; white-space: nowrap; text-decoration: none; }
+.nav-launch:hover { border-color: var(--on-navy-faint); }
+.menu-launch { margin-top: 12px; font-weight: 600; }
 
 .menu { display: none; position: relative; }
 .menu > summary { list-style: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 10px; border: 1px solid var(--navy-line-strong); cursor: pointer; }
