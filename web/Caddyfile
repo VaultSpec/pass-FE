@@ -85,6 +85,9 @@
 		redir /download/linux https://github.com/VaultSpec/pass-linux/releases/latest/download/VaultSpec-Pass-linux-x86_64.AppImage 302
 		redir /download/linux/deb https://github.com/VaultSpec/pass-linux/releases/latest/download/VaultSpec-Pass-linux-x86_64.deb 302
 		redir /download/linux/rpm https://github.com/VaultSpec/pass-linux/releases/latest/download/VaultSpec-Pass-linux-x86_64.rpm 302
+		# VaultSpec Mail has its own site
+		@mail path /mail /mail/*
+		redir @mail https://mail.vaultspec.me/ 308
 		redir /pass /pass/ 308
 		redir /authenticator /authenticator/ 308
 		redir /privacy /privacy/ 308

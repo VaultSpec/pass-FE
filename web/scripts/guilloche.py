@@ -39,6 +39,7 @@ def seal(f,name): open(name,'w').write(rosette(f,240,anim=False,sw=.55))
 seal([(lambda t: 100+12*S(12*t),12,360/12/12,480),(lambda t: 66+26*S(6*t),12,360/6/12,480),(lambda t: 30+12*S(8*t),8,360/8/8,240)],'seal-pass.svg')
 seal([(lambda t: 100+12*S(15*t),12,360/15/12,480),(lambda t: 64+28*S(5*t)+5*S(25*t),12,360/5/12,480),(lambda t: 30+12*S(6*t),8,360/6/8,240)],'seal-authenticator.svg')
 seal([(lambda t: 100+12*S(10*t),12,360/10/12,480),(lambda t: 66+24*S(9*t)+6*C(18*t),12,360/9/12,480),(lambda t: 30+14*S(4*t),8,360/4/8,240)],'seal-business.svg')
+seal([(lambda t: 100+10*S(18*t),12,360/18/12,480),(lambda t: 62+22*S(7*t)+8*S(21*t),12,360/7/12,480),(lambda t: 28+14*S(10*t),8,360/10/8,240)],'seal-mail.svg')
 
 # A tileable guilloche band for section edges.
 def band(color, name, h=64, opacity=1):
