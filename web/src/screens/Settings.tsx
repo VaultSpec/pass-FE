@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Check, ChevronRight, Copy, Download, Fingerprint, KeyRound, Laptop, Layers, Lock, LogOut, Monitor, Moon, ShieldCheck, ShieldPlus, Smartphone, Sun, Timer, Trash2, TriangleAlert, Upload, UserX } from 'lucide-react'
+import { Check, ChevronRight, Compass, Copy, Download, Fingerprint, KeyRound, Laptop, Layers, Lock, LogOut, Monitor, Moon, ShieldCheck, ShieldPlus, Smartphone, Sun, Timer, Trash2, TriangleAlert, Upload, UserX } from 'lucide-react'
 import { encode } from 'uqr'
 import type { DeviceSession, TotpMethod, TotpSetup, TwoFactorState } from '../lib/api'
 import { lockAfter } from '../lib/recovery'
@@ -51,7 +51,7 @@ function Section({ title, description, children }: { title: string; description?
 
 const Status = ({ on, children }: { on: boolean; children: ReactNode }) => <span className={`set-status${on ? ' on' : ''}`}>{children}</span>
 
-export function Settings({ onMenu, onManageVaults }: { onMenu: () => void; onManageVaults: () => void }) {
+export function Settings({ onMenu, onManageVaults, onTour }: { onMenu: () => void; onManageVaults: () => void; onTour?: () => void }) {
   const store = useStore()
   const copy = useCopy()
   const [autoLock, setAutoLock] = useState(() => Number(localStorage.getItem(AUTO_LOCK_KEY) ?? 15))
@@ -120,6 +120,14 @@ export function Settings({ onMenu, onManageVaults }: { onMenu: () => void; onMan
           </Row>
         </div>
       </Section>
+
+      {onTour ? (
+        <Section title="Getting around">
+          <div className="group">
+            <Row icon={<Compass size={17} />} title="Show the tour again" description="A minute-long look at where things are." onClick={onTour} />
+          </div>
+        </Section>
+      ) : null}
 
       <Devices />
 

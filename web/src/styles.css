@@ -774,3 +774,22 @@ button.set-row:hover { background: var(--raised); }
   .name-field { grid-template-columns: minmax(0, 1fr) auto; }
   .name-field .name-at { display: none; }
 }
+
+/* Tour: one part of the vault lit up at a time, with a card saying what it does. Same as Mail's. */
+.tour { position: fixed; inset: 0; z-index: 90; }
+.tour-scrim { position: absolute; inset: 0; background: rgb(10 16 30 / .5); animation: fade .25s ease both; }
+.tour-hole { position: absolute; border-radius: 14px; box-shadow: 0 0 0 200vmax rgb(10 16 30 / .5), 0 0 0 2px var(--bg), 0 0 0 4px var(--link);
+  transition: top .45s var(--ease), left .45s var(--ease), width .45s var(--ease), height .45s var(--ease); pointer-events: none; }
+.tour-card { position: absolute; background: var(--bg); color: var(--text); border: 1px solid var(--outline); border-radius: 14px; overflow: hidden;
+  padding: 22px 20px 16px; box-shadow: 0 24px 60px -20px rgb(10 16 30 / .55); opacity: 0; transition: opacity .2s ease; outline: none; }
+.tour-card.on { opacity: 1; }
+.tour-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 6px; background-image: var(--tint-pattern); }
+.tour-top { display: flex; align-items: center; justify-content: space-between; margin: -6px -8px 6px 0; }
+.tour-count { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tour-card h2 { font-family: var(--serif); font-size: 21px; font-weight: 600; line-height: 1.25; margin: 0; }
+.tour-card p { margin: 8px 0 0; color: var(--body); font-size: 14.5px; line-height: 1.55; }
+.tour-progress { display: flex; gap: 4px; margin: 18px 0 14px; }
+.tour-progress i { flex: 1; height: 3px; border-radius: 2px; background: var(--raised); transition: background .3s ease; }
+.tour-progress i.done { background: var(--text); }
+.tour-actions { display: flex; justify-content: space-between; gap: 10px; }
+@media (prefers-reduced-motion: reduce) { .tour-hole, .tour-card, .tour-progress i { transition: none; } .tour-scrim { animation: none; } }

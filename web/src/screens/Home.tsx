@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownUp, Building2, Check, ChevronDown, Download, FolderCog, HeartPulse, KeyRound, Layers, Lock, Menu, Plus, RefreshCw, Search, Settings as SettingsIcon,
   RectangleEllipsis, Share2, Star, Timer, Upload,
@@ -10,6 +10,8 @@ import type { Item } from '../lib/store'
 import { Button, IconButton, Logo, Modal, useOutside } from '../ui/kit'
 import { ItemIcon, TYPE_ICON, VaultBadge, vaultIcon } from '../ui/itemIcons'
 import { Ph } from '../ui/phosphor'
+import { markTourSeen, Tour, tourSeen } from '../ui/Tour'
+import type { TourStep } from '../ui/Tour'
 import { ItemDetail } from './ItemDetail'
 import { ItemEditor } from './ItemEditor'
 import { NewItemModal, orgAccess, VaultPicker, VaultsModal } from './Vaults'
@@ -55,6 +57,8 @@ export function Home() {
   const [sort, setSort] = useState<'name' | 'recent'>(() => (localStorage.getItem('vsp.web.sort') as 'recent') ?? 'name')
   const [joining, setJoining] = useState<InviteLink | null>(() => readInviteLink(location.hash))
   const searchRef = useRef<HTMLInputElement>(null)
+  const [touring, setTouring] = useState(false)
+  const who = store.email || 'vault'
 
   useEffect(() => {
     const on = () => { setRoute(readRoute()); setSidebarOpen(false); const link = readInviteLink(location.hash); if (link) setJoining(link) }
@@ -65,13 +69,22 @@ export function Home() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (t.closest('input, textarea, select, [contenteditable]') || document.querySelector('.scrim')) return
+      if (t.closest('input, textarea, select, [contenteditable]') || document.querySelector('.scrim') || touring) return
       if (e.key === '/' && route === 'vault') { e.preventDefault(); searchRef.current?.focus() }
       if (e.key === 'n' && !e.metaKey && !e.ctrlKey && route === 'vault' && !editing) { e.preventDefault(); setNewItem(true) }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [route, editing])
+  }, [route, editing, touring])
+
+  // The first time this account opens its vault in this browser, a short tour of where things are
+  const tourChecked = useRef(false)
+  useEffect(() => {
+    if (tourChecked.current || route !== 'vault' || store.moveNotice || joining) return
+    if (tourSeen(who)) { tourChecked.current = true; return }
+    const t = setTimeout(() => { tourChecked.current = true; setTouring(true) }, 700)
+    return () => clearTimeout(t)
+  }, [who, route, store.moveNotice, joining])
 
   // Refresh when the tab comes back into view
   useEffect(() => {
@@ -111,13 +124,45 @@ export function Home() {
       onAdd={() => { go('vault'); startNew('one_time_code') }} />
   ) : route === 'generator' ? <Generator onMenu={() => setSidebarOpen(true)}
       onSave={(prefill) => { go('vault'); setSelectedId(null); setEditing({ item: null, type: 'login', prefill }) }} />
-    : route === 'settings' ? <Settings onMenu={() => setSidebarOpen(true)} onManageVaults={() => setManaging(true)} />
+    : route === 'settings' ? <Settings onMenu={() => setSidebarOpen(true)} onManageVaults={() => setManaging(true)}
+        onTour={() => { navigate('vault'); setTouring(true) }} />
       : route === 'import' ? <ImportPage onMenu={() => setSidebarOpen(true)} onDone={(vault) => { store.selectVault(vault); go('vault') }} />
         : route === 'export' ? <ExportPage onMenu={() => setSidebarOpen(true)} />
           : route === 'admin' ? <Admin onMenu={() => setSidebarOpen(true)} />
             : null
 
   const detailOpen = !!(editing || selected)
+
+  // On a phone the sidebar is a menu that slides in: open it for the stops that live there
+  const narrow = () => matchMedia('(max-width: 960px)').matches
+  const one = (sel: string) => document.querySelector(sel)
+  const inMenu = () => setSidebarOpen(narrow())
+  // Keyboard hints only where there's likely a keyboard
+  const keys = !matchMedia('(pointer: coarse)').matches
+  const tourSteps: TourStep[] = [
+    { id: 'intro', title: 'A quick look around',
+      text: 'Your vault is encrypted in this browser before anything is saved. Here’s where things are; it takes under a minute.',
+      before: () => { navigate('vault'); setSidebarOpen(false); setFilter('all'); setQuery(''); setSelectedId(null); setEditing(null); setNewItem(false) } },
+    { id: 'search', title: 'Find anything',
+      text: `Search titles, usernames and websites.${keys ? ' Press / from anywhere in the vault to jump here.' : ''}`,
+      before: () => { setSidebarOpen(false); setSelectedId(null); setEditing(null) }, target: () => one('[data-tour="search"]') },
+    { id: 'codes', title: 'Codes live with their logins',
+      text: 'One-Time Codes shows every two-factor code in one place, counting down. Each one also sits on the login it belongs to, ready after the password.',
+      before: inMenu, target: () => one('[data-tour="codes"]') },
+    { id: 'item', title: 'Copy in one click',
+      text: 'Pick an item to see everything in it. Every field copies with one click, and nothing is shown until you ask.',
+      before: () => setSidebarOpen(false), target: () => one('[data-tour="item"]') },
+    { id: 'new', title: 'Add something',
+      text: `Save a login, card, API key or note${keys ? ', or press N' : ''}. It’s encrypted here before it’s saved. Import brings everything over from another password manager.`,
+      before: inMenu, target: () => one('[data-tour="new"]') },
+    { id: 'health', title: 'Password Health',
+      text: 'Health points out weak and reused passwords, and checks for ones in known breaches without your passwords leaving this browser.',
+      before: inMenu, target: () => one('[data-tour="health"]') },
+    { id: 'settings', title: 'Make it yours',
+      text: 'Two-step sign-in, your password, theme and devices are in Settings. You can replay this tour from there.',
+      before: inMenu, target: () => one('[data-tour="settings"]') },
+  ]
+  const endTour = useCallback(() => { setTouring(false); setSidebarOpen(false); markTourSeen(who) }, [who])
 
   return (
     <div className={`shell ${page ? 'no-list' : ''}`} data-view={detailOpen ? 'detail' : 'list'}>
@@ -131,7 +176,7 @@ export function Home() {
             <div className="grow" />
             <SortMenu sort={sort} onSort={(s) => { setSort(s); localStorage.setItem('vsp.web.sort', s) }} />
           </div>
-          <div className="search">
+          <div className="search" data-tour="search">
             <Search size={17} />
             <input ref={searchRef} className="input" placeholder={filter === 'all' ? 'Search' : `Search ${filterLabel(filter).toLowerCase()}`}
               value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQuery(''); e.currentTarget.blur() } }}
@@ -185,6 +230,7 @@ export function Home() {
       {managing ? <VaultsModal onClose={() => setManaging(false)} /> : null}
       {joining ? <JoinModal link={joining} onClose={() => { setJoining(null); if (readInviteLink(location.hash)) navigate('vault') }} /> : null}
       {store.moveNotice ? <MovedNotice twoStepWasOn={store.moveNotice.twoStepWasOn} /> : null}
+      {touring ? <Tour steps={tourSteps} onDone={endTour} /> : null}
     </div>
   )
 }
@@ -271,10 +317,11 @@ function ItemList({ items, sort, selectedId, onSelect, empty }: {
     rows.push({ item })
   }
   const showVault = !store.selectedVault && store.vaults.length > 1
+  const first = items[0]?.id
   return (
     <div className="list-scroll" role="listbox" aria-label="Items">
       {rows.map((r) => 'head' in r ? <div key={`h-${r.head}`} className="list-section">{r.head}</div> : (
-        <button key={r.item.id} className="list-row" role="option" aria-selected={r.item.id === selectedId} onClick={() => onSelect(r.item)}>
+        <button key={r.item.id} className="list-row" role="option" data-tour={r.item.id === first ? 'item' : undefined} aria-selected={r.item.id === selectedId} onClick={() => onSelect(r.item)}>
           <ItemIcon payload={r.item.payload} size={28} />
           <span className="grow">
             <span className="title truncate" style={{ display: 'block' }}>{displayTitle(r.item.payload)}</span>
@@ -310,7 +357,7 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
           <RefreshCw size={15} strokeWidth={1.75} style={store.syncing ? { animation: 'spin 0.9s linear infinite' } : undefined} />
         </IconButton>
       </div>
-      <button className="btn btn-primary btn-block" onClick={onNew}><Plus size={15} strokeWidth={1.75} />New Item</button>
+      <button className="btn btn-primary btn-block" onClick={onNew} data-tour="new"><Plus size={15} strokeWidth={1.75} />New Item</button>
       {store.syncError ? <p className="error-text" style={{ padding: '8px 18px 0' }}>{store.syncError}</p> : null}
       <nav className="sidebar-scroll">
         <div className="side-title"><span>Vaults</span><button onClick={onManage}><FolderCog size={13} style={{ verticalAlign: -2 }} /> Manage</button></div>
@@ -346,7 +393,7 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
         })}
 
         <div className="side-title"><span>Tools</span></div>
-        <button className="side-item" aria-current={route === 'codes'} onClick={() => onGo('codes')}>
+        <button className="side-item" aria-current={route === 'codes'} onClick={() => onGo('codes')} data-tour="codes">
           <Timer size={15} strokeWidth={1.75} />One-Time Codes<span className="count">{inVault.filter((i) => totpsOf(i.payload).length).length || ''}</span>
         </button>
         {store.hasShared || route === 'shared' ? (
@@ -354,7 +401,7 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
             <Share2 size={15} strokeWidth={1.75} />Shared<span className="count">{store.links.filter((l) => l.status === 'active').length + store.sharedVaults.length || ''}</span>
           </button>
         ) : null}
-        <button className="side-item" aria-current={route === 'health'} onClick={() => onGo('health')}><HeartPulse size={15} strokeWidth={1.75} />Password Health</button>
+        <button className="side-item" aria-current={route === 'health'} onClick={() => onGo('health')} data-tour="health"><HeartPulse size={15} strokeWidth={1.75} />Password Health</button>
         <button className="side-item" aria-current={route === 'generator'} onClick={() => onGo('generator')}><RectangleEllipsis size={15} strokeWidth={1.75} />Generator</button>
         <button className="side-item" aria-current={route === 'import'} onClick={() => onGo('import')}><Download size={15} strokeWidth={1.75} />Import</button>
         <button className="side-item" aria-current={route === 'export'} onClick={() => onGo('export')}><Upload size={15} strokeWidth={1.75} />Export</button>
@@ -363,7 +410,7 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
       <div className="side-foot">
         <span className="avatar">{(store.address ?? store.email)[0]?.toUpperCase()}</span>
         <span className="grow truncate small" title={store.address ?? store.email}>{store.address ?? store.email}</span>
-        <IconButton label="Settings" className={route === 'settings' ? 'on' : ''} onClick={() => onGo('settings')}><SettingsIcon size={15} strokeWidth={1.75} /></IconButton>
+        <IconButton label="Settings" className={route === 'settings' ? 'on' : ''} onClick={() => onGo('settings')} data-tour="settings"><SettingsIcon size={15} strokeWidth={1.75} /></IconButton>
         <IconButton label="Lock" onClick={() => store.lock()}><Lock size={15} strokeWidth={1.75} /></IconButton>
       </div>
     </aside>
