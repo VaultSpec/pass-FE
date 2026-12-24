@@ -67,9 +67,9 @@ export function Settings({ onMenu, onManageVaults }: { onMenu: () => void; onMan
   return (
     <Page title="Settings" onMenu={onMenu}>
       <div className="set-profile card">
-        <span className="avatar" aria-hidden="true">{store.email[0]?.toUpperCase()}</span>
+        <span className="avatar" aria-hidden="true">{(store.address ?? store.email)[0]?.toUpperCase()}</span>
         <div className="grow">
-          <div className="set-profile-email truncate">{store.email}</div>
+          <div className="set-profile-email truncate">{store.address ?? store.email}</div>
           <div className="muted small">{store.vaults.length} vault{store.vaults.length === 1 ? '' : 's'} · {store.items.length} item{store.items.length === 1 ? '' : 's'}</div>
         </div>
         <div className="set-profile-badges">

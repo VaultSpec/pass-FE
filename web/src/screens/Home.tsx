@@ -340,8 +340,8 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
         {panel ? <button className="side-item" aria-current={route === 'admin'} onClick={() => onGo('admin')}><Building2 size={15} strokeWidth={1.75} />Admin Panel{waiting ? <span className="count">{waiting}</span> : null}</button> : null}
       </nav>
       <div className="side-foot">
-        <span className="avatar">{store.email[0]?.toUpperCase()}</span>
-        <span className="grow truncate small" title={store.email}>{store.email}</span>
+        <span className="avatar">{(store.address ?? store.email)[0]?.toUpperCase()}</span>
+        <span className="grow truncate small" title={store.address ?? store.email}>{store.address ?? store.email}</span>
         <IconButton label="Settings" className={route === 'settings' ? 'on' : ''} onClick={() => onGo('settings')}><SettingsIcon size={15} strokeWidth={1.75} /></IconButton>
         <IconButton label="Lock" onClick={() => store.lock()}><Lock size={15} strokeWidth={1.75} /></IconButton>
       </div>

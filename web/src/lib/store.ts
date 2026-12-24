@@ -125,7 +125,8 @@ export type Phase =
   | { name: 'unlock'; mode: Account['unlock_mode']; previous: boolean }
   | { name: 'unlocked' }
 
-interface Saved { email: string; refreshToken: string; cloudRefresh?: string; account: Account; v2?: boolean }
+/** address: a version 2 account's main address (username@domain), shown instead of the email once it has one. */
+interface Saved { email: string; refreshToken: string; cloudRefresh?: string; account: Account; v2?: boolean; address?: string }
 
 /** VaultSpec accounts, version 2: OPAQUE sign-in, usernames, one recovery key for every app. */
 const accounts = new AccountClient({ baseUrl: ACCOUNT_API, app: 'pass', device: 'web' })
@@ -240,6 +241,8 @@ async function sealItem(vault: VaultInfo, id: string, payload: Payload, personal
 export class PassStore {
   phase: Phase = { name: 'signIn' }
   email = ''
+  /** The VaultSpec account's main address once it has a username; the email is shown until then. */
+  address: string | null = null
   account: Account | null = null
   vaults: VaultInfo[] = []
   items: Item[] = []
@@ -317,6 +320,7 @@ export class PassStore {
       this.account = saved.account
       this.cloudRefresh = saved.cloudRefresh ?? null
       this.accountV2 = saved.v2 ?? false
+      this.address = saved.address ?? null
       this.api.refreshToken = saved.refreshToken
       this.phase = { name: 'unlock', mode: saved.account.unlock_mode, previous: false }
     }
@@ -761,6 +765,7 @@ export class PassStore {
 
   private async ready() {
     void this.linkPassKey()
+    void this.loadAddress()
     this.phase = { name: 'unlocked' }
     await this.loadGenerated()
     this.changed()
@@ -768,6 +773,19 @@ export class PassStore {
     if (!this.syncError && this.vaults.length === 0) {
       try { await this.createVault('Personal', 'personal') } catch { /* shown on next sync */ }
     }
+  }
+
+  /** The account's main address, from the sign-in when it has one, else from Cloud. Kept for the next visit. */
+  private async loadAddress() {
+    if (!this.accountV2) return
+    try {
+      const account = this.v2?.account ?? await accounts.getAccount({ accessToken: await this.cloudAccess(), refreshToken: '' })
+      const main = account.username ? account.addresses.find((a) => a.main && a.active)?.address ?? null : null
+      if (main === this.address) return
+      this.address = main
+      this.persist({ address: main ?? undefined })
+      this.changed()
+    } catch { /* the email stays shown */ }
   }
 
   lock() {
@@ -811,6 +829,7 @@ export class PassStore {
     this.lock()
     this.account = null
     this.accountV2 = false
+    this.address = null
     this.cloudRefresh = null
     this.cloudToken = null
     this.api.access = null
