@@ -4,6 +4,7 @@ import { ArrowLeft, Download, ShieldCheck } from 'lucide-react'
 import type { StartAgain as StartAgainLoss } from '../lib/api'
 import { nameFormatProblem, nameProblemText, type Domain } from '../account'
 import { passStore, useStore } from '../lib/store'
+import { inviteCodeLooksRight, MOVE_ACCOUNT_ROUTE } from '../lib/invite'
 import { isStartingTrial } from '../lib/trial'
 import { Button, ErrorText, Field, Logo, PasswordInput, Spinner, useCopy } from '../ui/kit'
 
@@ -64,7 +65,8 @@ export function SignIn() {
         : 'Use your VaultSpec account, the same one as VaultSpec Authenticator.'}
       foot={creating
         ? <>Already have an account? <button className="link-btn" onClick={() => { setCreating(false); setError(null) }}>Sign in</button></>
-        : <>New to VaultSpec? <button className="link-btn" onClick={() => { setCreating(true); setError(null) }}>Create an account</button></>}
+        : <>New to VaultSpec? <button className="link-btn" onClick={() => { setCreating(true); setError(null) }}>Create an account</button>
+          {accountsV2 ? <><br />Got an email with a code? <a className="link-btn" href={`#/${MOVE_ACCOUNT_ROUTE}`}>Move your account</a></> : null}</>}
     >
       <form className="stack" style={{ gap: 16 }} onSubmit={submit}>
         <Field label={trial && creating ? 'Work email' : accountsV2 && !creating ? 'Username or email' : 'Email'} hint={trial && creating ? 'This email will be your admin account. You can add more admins later.' : undefined}>
@@ -91,15 +93,9 @@ export function SignIn() {
 const DOMAINS: Domain[] = ['vaultspecmail.com', 'vaultspec.me']
 type NameCheck = { state: 'idle' | 'checking' } | { state: 'ok'; address: string } | { state: 'bad'; text: string }
 
-/** A version 2 account: pick a username, then a password. Keys are made here; the password never leaves. */
-function CreateAccount({ trial, onSignIn }: { trial: boolean; onSignIn: () => void }) {
-  const [name, setName] = useState('')
-  const [domain, setDomain] = useState<Domain>('vaultspecmail.com')
-  const [password, setPassword] = useState('')
-  const [confirm, setConfirm] = useState('')
+/** Whether the typed username can be taken, checked with Cloud as it's typed. */
+function useNameCheck(name: string, domain: Domain): NameCheck {
   const [check, setCheck] = useState<NameCheck>({ state: 'idle' })
-  const { working, error, setError, run } = useAction()
-
   useEffect(() => {
     const typed = name.trim()
     if (!typed) return setCheck({ state: 'idle' })
@@ -120,6 +116,37 @@ function CreateAccount({ trial, onSignIn }: { trial: boolean; onSignIn: () => vo
     }, 350)
     return () => { live = false; clearTimeout(timer) }
   }, [name, domain])
+  return check
+}
+
+/** The username box with its domain, and what the check found. */
+function UsernameField({ name, setName, domain, setDomain, check }: { name: string; setName: (v: string) => void; domain: Domain; setDomain: (d: Domain) => void; check: NameCheck }) {
+  const other = DOMAINS.find((d) => d !== domain)!
+  return (
+    <Field label="Username" hint={check.state === 'ok'
+      ? <span style={{ color: 'var(--success)' }}>{check.address} is yours to take. {name.trim().toLowerCase()}@{other} comes with it.</span>
+      : check.state === 'bad' ? <span style={{ color: 'var(--danger)' }}>{check.text}</span>
+      : 'Letters, digits and . - _ · 3 to 32 characters. It’s how you sign in, and your address for VaultSpec Mail.'}>
+      <div className="name-field">
+        <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="yourname" aria-label="Username"
+          autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={32} autoFocus required />
+        <span className="name-at" aria-hidden="true">@</span>
+        <select className="select" value={domain} onChange={(e) => setDomain(e.target.value as Domain)} aria-label="Domain">
+          {DOMAINS.map((d) => <option key={d}>{d}</option>)}
+        </select>
+      </div>
+    </Field>
+  )
+}
+
+/** A version 2 account: pick a username, then a password. Keys are made here; the password never leaves. */
+function CreateAccount({ trial, onSignIn }: { trial: boolean; onSignIn: () => void }) {
+  const [name, setName] = useState('')
+  const [domain, setDomain] = useState<Domain>('vaultspecmail.com')
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const check = useNameCheck(name, domain)
+  const { working, error, setError, run } = useAction()
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -127,25 +154,12 @@ function CreateAccount({ trial, onSignIn }: { trial: boolean; onSignIn: () => vo
     if (password !== confirm) return setError('The passwords don’t match.')
     void run(() => passStore.createAccount(name.trim(), domain, password))
   }
-  const other = DOMAINS.find((d) => d !== domain)!
   return (
     <AuthFrame step={trialStep(1)} title={trial ? 'Create your admin account' : 'Create your VaultSpec account'}
       subtitle={trial ? 'Free for 14 days. No card needed.' : 'One account for Pass, Authenticator and the VaultSpec apps to come.'}
       foot={<>Already have an account? <button className="link-btn" onClick={onSignIn}>Sign in</button></>}>
       <form className="stack" style={{ gap: 16 }} onSubmit={submit}>
-        <Field label="Username" hint={check.state === 'ok'
-          ? <span style={{ color: 'var(--success)' }}>{check.address} is yours to take. {name.trim().toLowerCase()}@{other} comes with it.</span>
-          : check.state === 'bad' ? <span style={{ color: 'var(--danger)' }}>{check.text}</span>
-          : 'Letters, digits and . - _ · 3 to 32 characters. It’s how you sign in, and your address for VaultSpec Mail.'}>
-          <div className="name-field">
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="yourname" aria-label="Username"
-              autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={32} autoFocus required />
-            <span className="name-at" aria-hidden="true">@</span>
-            <select className="select" value={domain} onChange={(e) => setDomain(e.target.value as Domain)} aria-label="Domain">
-              {DOMAINS.map((d) => <option key={d}>{d}</option>)}
-            </select>
-          </div>
-        </Field>
+        <UsernameField name={name} setName={setName} domain={domain} setDomain={setDomain} check={check} />
         <Field label="Password" hint="At least 10 characters. It unlocks your account and your vault, and never reaches VaultSpec.">
           <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" mono={false} />
         </Field>
@@ -157,6 +171,91 @@ function CreateAccount({ trial, onSignIn }: { trial: boolean; onSignIn: () => vo
           {working ? 'Making your keys…' : 'Create Account'}
         </Button>
         <p className="hint" style={{ textAlign: 'center' }}>By creating an account, you agree to the <a className="link-btn" href="https://vaultspec.me/terms/" target="_blank" rel="noreferrer">terms</a> and <a className="link-btn" href="https://vaultspec.me/privacy/" target="_blank" rel="noreferrer">privacy policy</a>.</p>
+      </form>
+    </AuthFrame>
+  )
+}
+
+/**
+ * Moving an older account to a VaultSpec account, from the invite email (pass.vaultspec.me/#/move-account): the email
+ * and the code, the current password, then a username. The email isn't in the link, so it's typed here.
+ */
+export function MoveAccount() {
+  const [step, setStep] = useState<'code' | 'password' | 'username'>('code')
+  const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [totp, setTotp] = useState(false)
+  const [password, setPassword] = useState('')
+  const [totpCode, setTotpCode] = useState('')
+  const [name, setName] = useState('')
+  const [domain, setDomain] = useState<Domain>('vaultspecmail.com')
+  const check = useNameCheck(name, domain)
+  const { working, error, setError, run } = useAction()
+  const leave = () => { location.hash = '' }
+  const steps = { code: 1, password: 2, username: 3 }
+  const foot = <>Not moving now? <button className="link-btn" onClick={leave}>Sign in</button></>
+
+  if (step === 'code') {
+    const submit = (e: FormEvent) => {
+      e.preventDefault()
+      if (!inviteCodeLooksRight(code)) return setError('Enter the 6-character code from the email.')
+      void run(async () => { setTotp((await passStore.checkInvite(email, code)).totp); setStep('password') })
+    }
+    return (
+      <AuthFrame step={`Step ${steps.code} of 3`} title="Move to your VaultSpec account"
+        subtitle="Get a username and your own addresses. Your password stays the same, and your vault comes with you." foot={foot}>
+        <form className="stack" style={{ gap: 16 }} onSubmit={submit}>
+          <Field label="Email" hint="The address the invite was sent to.">
+            <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email" autoCapitalize="none" spellCheck={false} autoFocus required />
+          </Field>
+          <Field label="Code from the email">
+            <input className="input mono" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABC 234"
+              autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} maxLength={9} required style={{ letterSpacing: 4 }} />
+          </Field>
+          <ErrorText>{error}</ErrorText>
+          <Button size="lg" block working={working} disabled={!email || !code}>Continue</Button>
+        </form>
+      </AuthFrame>
+    )
+  }
+
+  if (step === 'password') {
+    const submit = (e: FormEvent) => {
+      e.preventDefault()
+      void run(async () => { await passStore.checkInvitePassword(password, totp ? totpCode : undefined); setStep('username') })
+    }
+    return (
+      <AuthFrame step={`Step ${steps.password} of 3`} title="Enter your password" subtitle={<>The one you use now for {email.trim()}.</>}
+        foot={<button className="link-btn" onClick={() => { setStep('code'); setError(null) }}><ArrowLeft size={14} /> Back</button>}>
+        <form className="stack" style={{ gap: 16 }} onSubmit={submit}>
+          <Field label="Current password">
+            <PasswordInput value={password} onChange={setPassword} autoComplete="current-password" mono={false} />
+          </Field>
+          {totp ? (
+            <Field label="Authenticator code" hint="Two-step sign-in is on: the 6-digit code from your authenticator app, or a recovery code.">
+              <input className="input mono" value={totpCode} onChange={(e) => setTotpCode(e.target.value)} inputMode="numeric"
+                autoComplete="one-time-code" spellCheck={false} maxLength={16} required />
+            </Field>
+          ) : null}
+          <ErrorText>{error}</ErrorText>
+          <Button size="lg" block working={working} disabled={!password || (totp && !totpCode)}>Continue</Button>
+        </form>
+      </AuthFrame>
+    )
+  }
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    void run(async () => { await passStore.finishInvite(name.trim(), domain); leave() })
+  }
+  return (
+    <AuthFrame step={`Step ${steps.username} of 3`} title="Choose your username"
+      subtitle="You’ll sign in with it from now on. Your email keeps working too.">
+      <form className="stack" style={{ gap: 16 }} onSubmit={submit}>
+        <UsernameField name={name} setName={setName} domain={domain} setDomain={setDomain} check={check} />
+        <ErrorText>{error}</ErrorText>
+        <Button size="lg" block working={working} disabled={check.state !== 'ok'}>{working ? 'Moving your account…' : 'Create'}</Button>
       </form>
     </AuthFrame>
   )
