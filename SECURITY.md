@@ -4,7 +4,7 @@ VaultSpec Pass keeps people's passwords, so we take reports seriously and answer
 
 ## Reporting a vulnerability
 
-Email **support@vaultspec.in** with "Security" in the subject, or open a
+Email **support@vaultspec.me** with "Security" in the subject, or open a
 [private advisory](https://github.com/VaultSpec/pass-FE/security/advisories/new) on GitHub.
 Please don't open a public issue.
 
