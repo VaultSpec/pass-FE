@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDownUp, Building2, ChevronDown, Download, FolderCog, HeartPulse, KeyRound, Layers, Lock, Menu, Plus, RefreshCw, Search, Settings as SettingsIcon,
+  ArrowDownUp, Building2, Check, ChevronDown, Download, FolderCog, HeartPulse, KeyRound, Layers, Lock, Menu, Plus, RefreshCw, Search, Settings as SettingsIcon,
   RectangleEllipsis, Share2, Star, Timer, Upload,
 } from 'lucide-react'
 import { ALL_TYPES, displayTitle, matches, subtitle, totpsOf, TYPES } from '../lib/items'
@@ -163,11 +163,12 @@ export function Home() {
               onMoved={(moved) => { if (store.selectedVault) store.selectVault(moved.vaultId); setSelectedId(moved.id) }} />
           ) : (
             <div className="empty" style={{ height: '100%' }}>
-              <Logo size={40} />
+              {store.items.length ? null : <Logo size={40} />}
               <h3>{store.items.length ? 'Select an item' : 'Welcome to VaultSpec Pass'}</h3>
               <p style={{ maxWidth: 340 }}>{store.items.length
                 ? 'Choose something from the list to see it here.'
                 : 'Add your first item, or bring everything over from your current password manager.'}</p>
+              {store.items.length ? <p className="keys"><span><kbd>/</kbd> Search</span><span><kbd>N</kbd> New item</span></p> : null}
               {!store.items.length ? (
                 <div className="row" style={{ justifyContent: 'center', marginTop: 6 }}>
                   <button className="btn btn-primary" onClick={() => setNewItem(true)}><Plus size={18} />New Item</button>
@@ -223,7 +224,7 @@ function SortMenu({ sort, onSort }: { sort: 'name' | 'recent'; onSort: (s: 'name
           {(['name', 'recent'] as const).map((s) => (
             <button key={s} onClick={() => { onSort(s); setOpen(false) }} aria-pressed={sort === s}>
               <span className="grow">{s === 'name' ? 'Name' : 'Recently updated'}</span>
-              {sort === s ? <span style={{ color: 'var(--accent-text)' }}>✓</span> : null}
+              {sort === s ? <Check size={15} aria-hidden /> : null}
             </button>
           ))}
         </div>
@@ -338,7 +339,7 @@ function Sidebar({ open, route, filter, onFilter, onVault, onManage, onNew, onGo
         {types.map((t) => {
           return (
             <button key={t} className="side-item" aria-current={onVaultRoute && filter === t} onClick={() => onFilter(t)}>
-              <Ph name={TYPE_ICON[t].icon} size={16} color={TYPE_ICON[t].tint} /><span className="truncate">{TYPES[t].label}</span>
+              <Ph name={TYPE_ICON[t].icon} size={16} /><span className="truncate">{TYPES[t].label}</span>
               <span className="count">{inVault.filter((i) => i.payload.type === t).length}</span>
             </button>
           )

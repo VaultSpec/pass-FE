@@ -61,7 +61,7 @@ export function VaultPicker({ onPick, onManage, onClose }: { onPick: (id: string
           <span style={{ display: 'block', fontWeight: 600 }}>{v?.name ?? 'All Vaults'}</span>
           <span className="muted small">{v ? `${vaultLabel(v)} · ${count(n)}` : count(n)}</span>
         </span>
-        {selected ? <Check size={18} style={{ color: 'var(--accent-text)' }} /> : null}
+        {selected ? <Check size={18} style={{ color: 'var(--text)' }} /> : null}
       </button>
     )
   }

@@ -185,7 +185,7 @@ export function ImportPage({ onMenu, onDone }: { onMenu: () => void; onDone: (va
 
       {stage.name === 'importing' ? (
         <div className="card stack" style={{ padding: 24, gap: 14 }}>
-          <div className="row"><ShieldCheck size={20} style={{ color: 'var(--accent-text)' }} /><span className="grow" style={{ fontWeight: 600 }}>{stage.label}</span>
+          <div className="row"><ShieldCheck size={20} style={{ color: 'var(--text)' }} /><span className="grow" style={{ fontWeight: 600 }}>{stage.label}</span>
             <span className="muted small mono">{stage.done} / {stage.total}</span></div>
           <div className="progress"><i style={{ width: `${stage.total ? (stage.done / stage.total) * 100 : 0}%` }} /></div>
           <p className="hint">Keep this tab open until it finishes.</p>
@@ -266,7 +266,7 @@ function FilePicker({ file, accept, onFile }: { file: File | null; accept: strin
     <div className={`dropzone ${over ? 'over' : ''}`} role="button" tabIndex={0}
       onClick={() => input.current?.click()} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.current?.click() } }}
       onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={drop}>
-      <span className="disc" style={{ width: 48, height: 48, color: 'var(--accent-text)' }}><FileUp size={22} /></span>
+      <span className="disc" style={{ width: 48, height: 48, color: 'var(--text)' }}><FileUp size={22} /></span>
       <div style={{ fontWeight: 600 }}>Choose your export file</div>
       <div className="muted small">or drop it here · {accept.join(', ')}</div>
       <input ref={input} type="file" hidden accept={accept.join(',')} onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = '' }} />

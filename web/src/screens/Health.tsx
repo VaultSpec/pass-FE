@@ -13,19 +13,6 @@ import { Page } from './Page'
 /** Kept until the vault locks or the page reloads; only item ids and counts. */
 let lastCheck: { account: string; found: Record<string, number>; versions: Record<string, number> } | null = null
 
-function ScoreRing({ score }: { score: number }) {
-  const r = 46, c = 2 * Math.PI * r
-  const color = score >= 80 ? 'var(--success)' : score >= 50 ? 'var(--warning)' : 'var(--danger)'
-  return (
-    <svg width="112" height="112" viewBox="0 0 112 112" role="img" aria-label={`Score ${score} out of 100`} style={{ flex: 'none' }}>
-      <circle cx="56" cy="56" r={r} fill="none" stroke="var(--raised)" strokeWidth="9" />
-      <circle cx="56" cy="56" r={r} fill="none" stroke={color} strokeWidth="9" strokeLinecap={score ? 'round' : 'butt'} strokeDasharray={c}
-        strokeDashoffset={c * (1 - score / 100)} transform="rotate(-90 56 56)" className="score-arc" />
-      <text x="56" y="66" textAnchor="middle" fontSize="30" fontWeight="700" fill="var(--text)" style={{ fontVariantNumeric: 'tabular-nums' }}>{score}</text>
-    </svg>
-  )
-}
-
 export function PasswordHealth({ onMenu, onOpen, onChange }: { onMenu: () => void; onOpen: (i: Item) => void; onChange: (i: Item) => void }) {
   const store = useStore()
   const [, redraw] = useState(0)
@@ -67,10 +54,9 @@ export function PasswordHealth({ onMenu, onOpen, onChange }: { onMenu: () => voi
     [h.problems.filter((p) => p.weak).length, 'Weak'], [h.problems.filter((p) => p.reusedWith.length).length, 'Reused'], [check ? seen : null, 'In breaches']]
   return (
     <Page title="Password Health" onMenu={onMenu}>
-      <div className="card health-head">
-        <ScoreRing score={h.score} />
+      <div className="health-head">
         <div className="grow">
-          <h2>{scoreWord(h.score)}</h2>
+          <h2>{scoreWord(h.score)} <span className="health-score num">{h.score} of 100</span></h2>
           <p className="muted">{h.problems.length ? `${h.problems.length} of your ${h.checked} passwords should be changed.` : `Nothing to change among your ${h.checked} passwords.`}</p>
           <dl className="health-counts">{counts.map(([n, label]) => <div key={label}><dd>{n ?? '–'}</dd><dt>{label}</dt></div>)}</dl>
         </div>
