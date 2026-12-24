@@ -7,7 +7,7 @@ import { ALL_TYPES, displayTitle, matches, subtitle, totpsOf, TYPES } from '../l
 import type { ItemType, Payload } from '../lib/items'
 import { useStore } from '../lib/store'
 import type { Item } from '../lib/store'
-import { IconButton, Logo, useOutside } from '../ui/kit'
+import { Button, IconButton, Logo, Modal, useOutside } from '../ui/kit'
 import { ItemIcon, TYPE_ICON, VaultBadge, vaultIcon } from '../ui/itemIcons'
 import { Ph } from '../ui/phosphor'
 import { ItemDetail } from './ItemDetail'
@@ -183,7 +183,27 @@ export function Home() {
         onPick={(id) => { store.selectVault(id); setSelectedId(null); setPickingVault(false) }} /> : null}
       {managing ? <VaultsModal onClose={() => setManaging(false)} /> : null}
       {joining ? <JoinModal link={joining} onClose={() => { setJoining(null); if (readInviteLink(location.hash)) navigate('vault') }} /> : null}
+      {store.moveNotice ? <MovedNotice twoStepWasOn={store.moveNotice.twoStepWasOn} /> : null}
     </div>
+  )
+}
+
+/** Right after moving to a VaultSpec account: what changed, and two-step sign-in to set up again. */
+function MovedNotice({ twoStepWasOn }: { twoStepWasOn: boolean }) {
+  const store = useStore()
+  const close = () => store.dismissMoveNotice()
+  return (
+    <Modal title="You're on your VaultSpec account" onClose={close} dismissable={!twoStepWasOn}
+      footer={twoStepWasOn
+        ? <><Button variant="secondary" onClick={close}>Later</Button><Button onClick={() => { close(); navigate('settings') }}>Set Up Two-Step Sign-In</Button></>
+        : <Button onClick={close}>Done</Button>}>
+      <div className="stack" style={{ gap: 12 }}>
+        <p>Every other device and app was signed out. Sign in again on each with your username, {store.address ?? 'your new address'}, and the same password.</p>
+        {twoStepWasOn ? (
+          <p><b>Two-step sign-in is off for now.</b> Until you turn it back on, your password alone signs in to your account. Set it up again in Settings, under Authenticator app: scan the code with VaultSpec Authenticator, the same way as before.</p>
+        ) : null}
+      </div>
+    </Modal>
   )
 }
 

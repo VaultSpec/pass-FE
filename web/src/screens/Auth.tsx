@@ -254,6 +254,8 @@ export function MoveAccount() {
       subtitle="You’ll sign in with it from now on. Your email keeps working too.">
       <form className="stack" style={{ gap: 16 }} onSubmit={submit}>
         <UsernameField name={name} setName={setName} domain={domain} setDomain={setDomain} check={check} />
+        <p className="hint">Create signs you out of every other device and app, so you'll sign in again there with your username.
+          {totp ? ' It also turns two-step sign-in off: you’ll set it up again afterwards with VaultSpec Authenticator, the same way as before.' : ''}</p>
         <ErrorText>{error}</ErrorText>
         <Button size="lg" block working={working} disabled={check.state !== 'ok'}>{working ? 'Moving your account…' : 'Create'}</Button>
       </form>
