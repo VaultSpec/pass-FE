@@ -14,17 +14,13 @@ export function Logo({ size = 40 }: { size?: number }) {
   return (
     <svg className="logo" width={size} height={size} viewBox="0 0 108 108" aria-label="VaultSpec Pass" role="img">
       <defs>
-        <linearGradient id={`g${id}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#FF5A36" />
-          <stop offset="1" stopColor="#FF2E7E" />
-        </linearGradient>
         <mask id={`m${id}`}>
           <rect width="108" height="108" fill="#fff" />
           <circle cx="54" cy="47" r="7.5" fill="#000" />
           <polygon points="51,50 57,50 59.5,70 48.5,70" fill="#000" />
         </mask>
       </defs>
-      <rect width="108" height="108" rx="24.3" fill={`url(#g${id})`} />
+      <rect width="108" height="108" rx="24.3" fill="#D83A16" />
       <g transform="translate(54 54) scale(0.75) translate(-54 -54)" fill="#fff" mask={`url(#m${id})`}>
         {BARS.map(([x, y, h]) => <rect key={x} x={x} y={y} width="4" height={h} rx="2" />)}
       </g>

@@ -232,7 +232,7 @@ export function ItemEditor({ item, type, prefill, onCancel, onSaved, onDeleted }
 
         <div className="section" style={{ gap: 8 }}>
           <div className="group-title">Files</div>
-          <div className={`group ${dragging ? 'dropping' : ''}`} style={dragging ? { borderColor: 'var(--accent-text)' } : undefined}>
+          <div className={`group ${dragging ? 'dropping' : ''}`} style={dragging ? { borderColor: 'var(--link)' } : undefined}>
             {kept.map((f) => <FileLine key={f.id} name={f.name} mime={f.mime} detail={formatBytes(f.size)} onRemove={() => setKept((k) => k.filter((x) => x.id !== f.id))} />)}
             {added.map((f) => <FileLine key={f.id} name={f.name} mime={f.mime} detail={`${formatBytes(f.data.length)} · new`} onRemove={() => setAdded((a) => a.filter((x) => x.id !== f.id))} />)}
             <button type="button" className="add-row" onClick={() => fileInput.current?.click()} disabled={working}>

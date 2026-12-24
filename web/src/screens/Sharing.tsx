@@ -38,7 +38,7 @@ function Fingerprint({ value, label }: { value: string; label: string }) {
 function GrantLine({ status, by }: { status: MemberView['grant']; by: string | null }) {
   if (status === 'owner') return null
   const who = by ? ` by ${by}` : ''
-  if (status === 'verified') return <span className="muted small" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><BadgeCheck size={13} style={{ color: 'var(--accent-text)' }} />Added{who} · signed</span>
+  if (status === 'verified') return <span className="muted small" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><BadgeCheck size={13} style={{ color: 'var(--success)' }} />Added{who} · signed</span>
   if (status === 'failed') return <span className="small" style={{ color: 'var(--danger)', display: 'inline-flex', gap: 4, alignItems: 'center' }}><ShieldAlert size={13} />Added{who} · signature doesn’t match</span>
   return <span className="muted small">Added{who} · not signed</span>
 }

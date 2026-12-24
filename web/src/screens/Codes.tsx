@@ -58,7 +58,7 @@ function CodeCard({ item, value, sub, now, onOpen }: { item: Item; value: string
   const totp = parseTotp(value)!
   const code = totpCode(totp, now)
   const left = totpRemaining(totp, now)
-  const color = left <= 5 ? 'var(--danger)' : left <= 10 ? 'var(--warning)' : 'var(--accent-text)'
+  const color = left <= 5 ? 'var(--danger)' : left <= 10 ? 'var(--warning)' : 'var(--text)'
   return (
     <div className="code-card">
       <div className="head">

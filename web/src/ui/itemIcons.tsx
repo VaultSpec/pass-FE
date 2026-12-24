@@ -38,10 +38,11 @@ export const TYPE_ICON: Record<ItemType, { icon: PhName; tint: string }> = {
 }
 
 export function TypeDisc({ type, size = 28 }: { type: ItemType | null; size?: number }) {
-  const spec: { icon: PhName; tint: string } = type ? TYPE_ICON[type] : { icon: 'squaresFour', tint: '#A1A1AA' }
+  // One ink for every type, as in the rest of VaultSpec; the tints stay in TYPE_ICON for the native apps
+  const icon: PhName = type ? TYPE_ICON[type].icon : 'squaresFour'
   return (
-    <span className="disc" style={{ width: size, height: size, color: spec.tint }} aria-hidden>
-      <Ph name={spec.icon} size={Math.round(size * 0.56)} />
+    <span className="disc" style={{ width: size, height: size }} aria-hidden>
+      <Ph name={icon} size={Math.round(size * 0.56)} />
     </span>
   )
 }
@@ -67,8 +68,9 @@ const SITE_ICON_PATHS = ['/apple-touch-icon.png', '/favicon.ico']
 export function ItemIcon({ payload, size = 28 }: { payload: Payload; size?: number }) {
   const site = brandHost(payload)
   // Index into SITE_ICON_PATHS of the first that hasn't failed for this site
-  const [attempt, setAttempt] = useState({ site: '', index: 0 })
+  const [attempt, setAttempt] = useState({ site: '', index: 0, loaded: false })
   const index = attempt.site === site ? attempt.index : 0
+  const loaded = attempt.site === site && attempt.loaded
   const type = typeOf(payload)
   if (isVaultSpecItem(payload)) return <span className="disc logo-disc" aria-hidden style={{ width: size, height: size }}><Logo size={size} /></span>
   if (type === 'card') return <CardIcon network={cardNetwork(payload)} bank={indianBank(payload)} size={size} />
@@ -80,10 +82,12 @@ export function ItemIcon({ payload, size = 28 }: { payload: Payload; size?: numb
     const px = Math.round(size * 0.56)
     return (
       <span className="disc brand" aria-hidden style={{ width: size, height: size }} title={site}>
-        <img key={index} src={`https://${site}${SITE_ICON_PATHS[index]}`} alt="" width={px} height={px} loading="lazy"
+        {/* The site's initial until its icon arrives, so a slow or missing icon never leaves an empty square */}
+        {loaded ? null : <span className="initial" style={{ fontSize: Math.round(size * 0.46) }}>{site.replace(/^www\./, '')[0]?.toUpperCase()}</span>}
+        <img key={index} className={loaded ? undefined : 'loading'} src={`https://${site}${SITE_ICON_PATHS[index]}`} alt="" width={px} height={px} loading="lazy"
           referrerPolicy="no-referrer" style={{ borderRadius: Math.round(size * 0.12) }}
-          onLoad={e => { if (e.currentTarget.naturalWidth < 16) setAttempt({ site, index: index + 1 }) }}
-          onError={() => setAttempt({ site, index: index + 1 })} />
+          onLoad={e => setAttempt(e.currentTarget.naturalWidth < 16 ? { site, index: index + 1, loaded: false } : { site, index, loaded: true })}
+          onError={() => setAttempt({ site, index: index + 1, loaded: false })} />
       </span>
     )
   }
@@ -192,8 +196,8 @@ export function VaultBadge({ icon, size = 34, all = false, selected = false }: {
   const glyph: PhName = all ? 'squaresFour' : vaultIcon(icon ?? '')
   return (
     <span className="disc" aria-hidden style={{
-      width: size, height: size, color: selected ? '#fff' : 'var(--text)',
-      background: selected ? 'var(--accent)' : undefined, borderColor: selected ? 'var(--accent)' : undefined,
+      width: size, height: size, color: selected ? 'var(--on-ink)' : 'var(--text)',
+      background: selected ? 'var(--ink)' : undefined, borderColor: selected ? 'var(--ink)' : undefined,
     }}>
       <Ph name={glyph} size={Math.round(size * 0.56)} />
     </span>

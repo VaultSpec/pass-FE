@@ -437,7 +437,7 @@ function Checklist({ org, departure }: { org: OrgInfo; departure: Departure }) {
         <div className="group">
           {secrets.filter((d) => d.vault_id === id).sort((a, b) => displayTitle(a.item!.payload).localeCompare(displayTitle(b.item!.payload))).map((d) => (
             <label key={d.item_id} className="group-row" style={{ cursor: canTick ? 'pointer' : 'default' }}>
-              <input type="checkbox" checked={d.done} disabled={!canTick} onChange={(e) => void tick([d.item_id], e.target.checked)} style={{ width: 18, height: 18, accentColor: 'var(--accent)', flex: 'none' }} />
+              <input type="checkbox" checked={d.done} disabled={!canTick} onChange={(e) => void tick([d.item_id], e.target.checked)} style={{ width: 18, height: 18, accentColor: 'var(--ink)', flex: 'none' }} />
               <span className="grow"><span className="truncate" style={{ display: 'block', fontWeight: 600, textDecoration: d.done ? 'line-through' : undefined }}>{displayTitle(d.item!.payload)}</span>
                 <span className="muted small truncate" style={{ display: 'block' }}>{subtitle(d.item!.payload)}</span></span>
               {d.changed && !d.done ? <span className="badge">Edited since</span> : null}

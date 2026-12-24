@@ -90,7 +90,7 @@ function TotpRow({ label, value }: { label: string; value: string }) {
   const code = totpCode(totp, now)
   const left = totpRemaining(totp, now)
   const r = 11, c = 2 * Math.PI * r
-  const color = left <= 5 ? 'var(--danger)' : left <= 10 ? 'var(--warning)' : 'var(--accent-text)'
+  const color = left <= 5 ? 'var(--danger)' : left <= 10 ? 'var(--warning)' : 'var(--text)'
   return (
     <div className="field-row">
       <div className="grow">

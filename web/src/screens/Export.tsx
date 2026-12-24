@@ -86,7 +86,7 @@ export function ExportPage({ onMenu }: { onMenu: () => void }) {
               <VaultBadge icon={v.icon} size={36} />
               <span className="grow"><span style={{ display: 'block', fontWeight: 600 }}>{v.name}</span>
                 <span className="muted small">{store.items.filter((i) => i.vaultId === v.id).length} items</span></span>
-              <input type="checkbox" style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} checked={chosen.has(v.id)}
+              <input type="checkbox" style={{ width: 18, height: 18, accentColor: 'var(--ink)' }} checked={chosen.has(v.id)}
                 onChange={(e) => setChosen((s) => { const n = new Set(s); if (e.target.checked) n.add(v.id); else n.delete(v.id); return n })} />
             </label>
           ))}
@@ -101,7 +101,7 @@ export function ExportPage({ onMenu }: { onMenu: () => void }) {
             <LockKeyhole size={22} className="muted" />
             <span className="grow"><span style={{ display: 'block', fontWeight: 600 }}>Protect with a password</span>
               <span className="muted small">Encrypted with AES-256-GCM. Imports back into VaultSpec Pass on any device or account.</span></span>
-            <input type="checkbox" style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} checked={protect} onChange={(e) => setProtect(e.target.checked)} />
+            <input type="checkbox" style={{ width: 18, height: 18, accentColor: 'var(--ink)' }} checked={protect} onChange={(e) => setProtect(e.target.checked)} />
           </label>
           {protect ? (
             <div className="stack" style={{ gap: 12 }}>
