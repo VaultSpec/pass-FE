@@ -243,6 +243,8 @@ export class PassStore {
   email = ''
   /** The VaultSpec account's main address once it has a username; the email is shown until then. */
   address: string | null = null
+  /** Just moved to a VaultSpec account: every other device was signed out (and two-step sign-in turned off). Home says so. */
+  moveNotice: { twoStepWasOn: boolean } | null = null
   account: Account | null = null
   vaults: VaultInfo[] = []
   items: Item[] = []
@@ -472,19 +474,36 @@ export class PassStore {
         const up = await accounts.upgrade(session, password)
         m.upgraded = { accountKey: up.accountKey, recoveryKey: up.recoveryKey }
       }
-      const account = await accounts.claimUsername(session, name, domain)
+      const claimed = await invites.claimUsername(session.accessToken, name, domain)
+      // Every earlier session (this one too) was signed out: carry on with the new one
+      const fresh = claimed.session ?? session
       this.accountV2 = true
-      this.v2 = { session, account, accountKey: m.upgraded.accountKey }
-      this.email = account.addresses.find((a) => a.main)?.address ?? m.email
-      this.pending = { password, afterKit: () => this.finishSignIn(tokens, password) }
+      this.v2 = { session: fresh, account: claimed.account, accountKey: m.upgraded.accountKey }
+      this.email = claimed.account.addresses.find((a) => a.main)?.address ?? m.email
+      this.moveNotice = claimed.moved ? { twoStepWasOn: Boolean(claimed.twoStepWasOn) } : null
+      this.pending = { password, afterKit: () => this.finishSignIn(fresh, password) }
       this.phase = { name: 'recoveryKit', recoveryKey: m.upgraded.recoveryKey, kind: 'account' }
       this.moving = null
       return this.changed()
     }
     const signedIn = m.signedIn!
-    const account = await accounts.claimUsername(signedIn.session, name, domain)
+    const claimed = await invites.claimUsername(signedIn.session.accessToken, name, domain)
     this.moving = null
-    await this.finishSignInV2({ ...signedIn, account }, password)
+    this.moveNotice = claimed.moved ? { twoStepWasOn: Boolean(claimed.twoStepWasOn) } : null
+    await this.finishSignInV2({ ...signedIn, session: claimed.session ?? signedIn.session, account: claimed.account }, password)
+  }
+
+  /** After a move: the Pass sessions on other devices end too, so every app signs in again with the username. */
+  private async endOtherPassSessions() {
+    try {
+      const sessions = await this.api.sessions()
+      await Promise.all(sessions.filter((s) => !s.current).map((s) => this.api.endSession(s.id).catch(() => undefined)))
+    } catch { /* Settings lists them, to sign out by hand */ }
+  }
+
+  dismissMoveNotice() {
+    this.moveNotice = null
+    this.changed()
   }
 
   async createCloudAccount(email: string, password: string) {
@@ -766,6 +785,7 @@ export class PassStore {
   private async ready() {
     void this.linkPassKey()
     void this.loadAddress()
+    if (this.moveNotice) void this.endOtherPassSessions()
     this.phase = { name: 'unlocked' }
     await this.loadGenerated()
     this.changed()
@@ -830,6 +850,7 @@ export class PassStore {
     this.account = null
     this.accountV2 = false
     this.address = null
+    this.moveNotice = null
     this.cloudRefresh = null
     this.cloudToken = null
     this.api.access = null
