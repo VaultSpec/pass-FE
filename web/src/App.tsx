@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { lockAfter } from './lib/recovery'
 import { AUTO_LOCK_KEY, passStore, useStore } from './lib/store'
 import { copyRules, ToastProvider } from './ui/kit'
-import { ApproveSignIn, RecoveryKit, SignIn, Unlock, VerifyCode } from './screens/Auth'
+import { ApproveSignIn, MoveAccount, RecoveryKit, SignIn, Unlock, VerifyCode } from './screens/Auth'
+import { isMovingAccount } from './lib/invite'
 import { Home } from './screens/Home'
 
 /** Locks after the chosen idle time, and when the tab has been hidden that long. */
@@ -21,14 +22,26 @@ function useAutoLock(active: boolean) {
   }, [active])
 }
 
+/** Whether the address is #/move-account, the invite email's link. */
+function useMovingAccount() {
+  const [moving, setMoving] = useState(() => isMovingAccount())
+  useEffect(() => {
+    const on = () => setMoving(isMovingAccount())
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  return moving
+}
+
 export function App() {
   const store = useStore()
+  const moving = useMovingAccount()
   const phase = store.phase
   useAutoLock(phase.name === 'unlocked')
   copyRules.clearAfter = store.rules.clearClipboard
   let screen
   switch (phase.name) {
-    case 'signIn': screen = <SignIn />; break
+    case 'signIn': screen = moving ? <MoveAccount /> : <SignIn />; break
     case 'verify': screen = <VerifyCode email={phase.email} totp={phase.totp} />; break
     case 'approve': screen = <ApproveSignIn email={phase.email} number={phase.number} requestId={phase.requestId} expiresAt={phase.expiresAt} />; break
     case 'recoveryKit': screen = <RecoveryKit recoveryKey={phase.recoveryKey} kind={phase.kind} />; break

@@ -13,6 +13,7 @@ import * as L from '../crypto/links'
 import { argon2 } from '../crypto/kdf'
 import { ACCOUNT_API, ApiError, cloud, downloadBlob, PassClient, uploadBlob } from './api'
 import { AccountClient, AccountError, type Domain, type SignedIn } from '../account'
+import { invites } from './invite'
 import { Reporter } from './activity'
 import { isReadOnly } from './billing'
 import type { Account, Billing, BillingDetails, EventFilter, OrgEvent, Departure, DepartureItem, GivenVault, InviteResult, LostAccess, OrgVault, RemoteRecovery, StartAgain, MemberRole, MyOrgInvite, MyTeam, OrgDashboard, OrgInvite, OrgPerson, RemoteInvite, RemoteOrg, RemoteItem, RemoteLink, RemoteTeam, SharedVault, PersonAccess, TeamRoute, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
@@ -275,6 +276,16 @@ export class PassStore {
     /** What the account recovery kit's Continue does. */
     afterKit?: () => Promise<void>
   } = {}
+  /** Moving an older account over from an invite (lib/invite.ts), between its steps. */
+  private moving: {
+    email: string; code: string; version: 1 | 2; totp: boolean
+    password?: string
+    /** Version 1: the session from the invite, and once moved, the account key and recovery key. */
+    tokens?: { accessToken: string; refreshToken: string }
+    upgraded?: { accountKey: Uint8Array; recoveryKey: string }
+    /** Version 2: signed in with OPAQUE. */
+    signedIn?: SignedIn
+  } | null = null
   /** Whether the signed-in VaultSpec account is version 2. Its password checks go through /v2/reauth. */
   private accountV2 = false
   /** The version 2 sign-in, with the account key, until the vault locks. Seals Pass's key under the account key. */
@@ -410,6 +421,66 @@ export class PassStore {
     this.pending = { password, afterKit: () => this.finishSignInV2(made, password) }
     this.phase = { name: 'recoveryKit', recoveryKey: made.recoveryKey, kind: 'account' }
     this.changed()
+  }
+
+  // ----- moving an older account over, from an invite email
+
+  /** Step 1: the email the invite went to and its code. Says whether an authenticator code is needed with the password. */
+  async checkInvite(email: string, code: string): Promise<{ totp: boolean }> {
+    const r = await invites.check(email.trim(), code)
+    this.moving = { email: email.trim().toLowerCase(), code, version: r.version, totp: r.totp }
+    return { totp: r.totp }
+  }
+
+  /** Step 2: the current password (and authenticator code, with two-step sign-in on). Nothing changes yet. */
+  async checkInvitePassword(password: string, totpCode?: string) {
+    const m = this.moving
+    if (!m) throw new Failure('Start again with the code from your email.')
+    if (m.version === 1) {
+      const tokens = await invites.redeem(m.email, m.code, password, totpCode)
+      m.tokens = { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }
+    } else {
+      const r = await accounts.signIn(m.email, password)
+      if (r.status === 'failed') throw new Failure('Incorrect account password.')
+      if (r.status === 'two_factor_required') {
+        if (!totpCode) throw new Failure('Enter the code from your authenticator app.')
+        m.signedIn = await r.complete(totpCode.replace(/\s/g, ''))
+      } else {
+        m.signedIn = r
+      }
+    }
+    m.password = password
+  }
+
+  /**
+   * Step 3: the username, then Create. A version 1 account moves to version 2 here with the password just checked and
+   * shows its recovery key; one that moved already goes straight to its vault.
+   */
+  async finishInvite(name: string, domain: Domain) {
+    const m = this.moving
+    const password = m?.password
+    if (!m || !password) throw new Failure('Start again with the code from your email.')
+    if (m.version === 1) {
+      const tokens = m.tokens!
+      const session = { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }
+      // Kept, so a taken name can be tried again without moving twice
+      if (!m.upgraded) {
+        const up = await accounts.upgrade(session, password)
+        m.upgraded = { accountKey: up.accountKey, recoveryKey: up.recoveryKey }
+      }
+      const account = await accounts.claimUsername(session, name, domain)
+      this.accountV2 = true
+      this.v2 = { session, account, accountKey: m.upgraded.accountKey }
+      this.email = account.addresses.find((a) => a.main)?.address ?? m.email
+      this.pending = { password, afterKit: () => this.finishSignIn(tokens, password) }
+      this.phase = { name: 'recoveryKit', recoveryKey: m.upgraded.recoveryKey, kind: 'account' }
+      this.moving = null
+      return this.changed()
+    }
+    const signedIn = m.signedIn!
+    const account = await accounts.claimUsername(signedIn.session, name, domain)
+    this.moving = null
+    await this.finishSignInV2({ ...signedIn, account }, password)
   }
 
   async createCloudAccount(email: string, password: string) {
