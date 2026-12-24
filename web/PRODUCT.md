@@ -37,7 +37,7 @@ Everything is encrypted on the user's device before it syncs; VaultSpec's server
 
 ## Evidence on Hand
 - Real app screenshots: `public/landing/screenshots/` (vault light/dark, mobile detail, codes, generator, SSH prompt, authenticator).
-- Source code: github.com/VaultSpec. Contact: support@vaultspec.in.
+- Source code: github.com/VaultSpec. Contact: support@vaultspec.me.
 - No testimonials, press, customer logos, user counts, audits or certifications exist. Never fabricate them.
 
 ## Product Principles
