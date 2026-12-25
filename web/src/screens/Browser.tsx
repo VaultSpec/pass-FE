@@ -186,16 +186,22 @@ export function SshSettings({ Section, Row }: {
   const line = `export SSH_AUTH_SOCK="${socket}"`
   const count = keys ? keys.filter((k) => !k.problem).length : store.sshAgent?.remembered.length ?? 0
   return (
-    <Section title="SSH agent" description="ssh and git use the SSH keys in your vaults, asking here each time. The private keys never leave VaultSpec Pass.">
+    <Section title="SSH agent" description="ssh and git use the SSH keys in your vaults, asking here each time. Turning it on makes it your SSH agent (in ~/.ssh/config and your login session); turning it off puts back the agent you had. The private keys never leave VaultSpec Pass.">
       <div className="group">
         <Row icon={<KeySquare size={17} />} title="Use as SSH agent" description={on ? `${count} key${count === 1 ? '' : 's'} offered.` : 'Off.'}>
           <Toggle label="Use as SSH agent" checked={on} onChange={(v) => {
             setOn(v)
-            setting.set(v).catch(() => { setOn(!v); toast('That couldn’t be changed') })
+            setting.set(v).then(async () => {
+              if (!v) return toast('SSH agent off: ssh uses the agent it had before')
+              // Read the keys now, so ssh sees them straight away (and while locked later)
+              const usable = (await store.sshAgent?.keys())?.length ?? 0
+              setKeys((await store.sshAgent?.statuses()) ?? null)
+              toast(`SSH agent on: ${usable} key${usable === 1 ? '' : 's'} offered`)
+            }).catch(() => { setOn(!v); toast('That couldn’t be changed') })
           }} />
         </Row>
         {on && socket ? (
-          <Row icon={<Copy size={17} />} title="Add to your shell profile" description={<span className="mono" style={{ wordBreak: 'break-all' }}>{line}</span>}>
+          <Row icon={<Copy size={17} />} title="Agent socket (already set for ssh and your login session)" description={<span className="mono" style={{ wordBreak: 'break-all' }}>{line}</span>}>
             <IconButton label="Copy line" onClick={() => copy(line, 'Copied')}><Copy size={16} /></IconButton>
           </Row>
         ) : null}
