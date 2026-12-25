@@ -383,6 +383,14 @@ export class PassStore {
           host.desktop?.showWindow?.()
           this.changed()
         }),
+        waitForUnlock: async () => {
+          // Read afresh each time: the phase changes while this waits
+          const phase = (): string => this.phase.name
+          if (phase() !== 'unlock') return phase() === 'unlocked'
+          host.desktop?.showWindow?.()
+          for (let i = 0; i < 240 && phase() === 'unlock'; i++) await new Promise((r) => setTimeout(r, 250))
+          return phase() === 'unlocked'
+        },
       })
     }
     if (host.desktop?.native) {

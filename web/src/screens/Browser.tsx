@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { AppWindow, Copy, Globe, KeySquare, Trash2 } from 'lucide-react'
+import { AppWindow, Copy, Globe, KeyRound, KeySquare, Trash2, TriangleAlert } from 'lucide-react'
 import { PIN_MAX, PIN_MIN } from '../lib/pin'
 import { passStore, useStore } from '../lib/store'
 import type { Pairing } from '../lib/browserLink'
+import type { KeyStatus } from '../lib/sshAgent'
 import { Button, ErrorText, Field, IconButton, Modal, PasswordInput, Toggle, useCopy, useToast } from '../ui/kit'
 
 /** A browser asks to connect (compare the codes) or to unlock (the PIN or the password, as Touch ID is on a Mac). */
@@ -169,13 +170,21 @@ export function SshSettings({ Section, Row }: {
   const setting = store.desktop?.sshAgent
   const [on, setOn] = useState<boolean | null>(null)
   const [socket, setSocket] = useState('')
+  const [keys, setKeys] = useState<KeyStatus[] | null>(null)
   useEffect(() => {
     setting?.get().then(setOn).catch(() => setOn(false))
     setting?.socket().then(setSocket).catch(() => setSocket(''))
   }, [setting])
+  const unlocked = store.phase.name === 'unlocked'
+  useEffect(() => {
+    if (!on || !unlocked) { setKeys(null); return }
+    let live = true
+    store.sshAgent?.statuses().then((k) => { if (live) setKeys(k) }).catch(() => {})
+    return () => { live = false }
+  }, [on, unlocked, store.items]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!setting || on == null) return null
   const line = `export SSH_AUTH_SOCK="${socket}"`
-  const count = store.sshAgent?.remembered.length ?? 0
+  const count = keys ? keys.filter((k) => !k.problem).length : store.sshAgent?.remembered.length ?? 0
   return (
     <Section title="SSH agent" description="ssh and git use the SSH keys in your vaults, asking here each time. The private keys never leave VaultSpec Pass.">
       <div className="group">
@@ -190,6 +199,11 @@ export function SshSettings({ Section, Row }: {
             <IconButton label="Copy line" onClick={() => copy(line, 'Copied')}><Copy size={16} /></IconButton>
           </Row>
         ) : null}
+        {on && keys ? keys.map((k) => (
+          <Row key={k.id} icon={k.problem ? <TriangleAlert size={17} style={{ color: 'var(--warning, #b45309)' }} /> : <KeyRound size={17} />} title={k.title}
+            description={k.problem ?? <span className="mono" style={{ wordBreak: 'break-all' }}>{k.type} · {k.fingerprint}</span>} />
+        )) : null}
+        {on && keys && !keys.length ? <Row icon={<KeyRound size={17} />} title="No SSH keys in your vaults" description="Add an SSH key item to use it here." /> : null}
       </div>
     </Section>
   )

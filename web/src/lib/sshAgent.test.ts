@@ -4,24 +4,27 @@ import * as V from '../crypto/vsp'
 import { SshAgent, type AgentChannel, type AgentRequest, type SshAnswer, type SshAsk } from './sshAgent'
 import { readPrivateKey } from './sshKeys'
 import type { Item } from './store'
-import { hasSshKeygen, makeKeys } from './sshTestKeys'
+import { hasSshKeygen, makeKeys, makeOtherFormats } from './sshTestKeys'
 
 const keys = hasSshKeygen ? makeKeys() : ({} as ReturnType<typeof makeKeys>)
+const other = hasSshKeygen ? makeOtherFormats() : {}
 
 function memory() {
   const data = new Map<string, string>()
   return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v) }, removeItem: (k: string) => { data.delete(k) } }
 }
 
-function setup(answers: SshAnswer[]) {
+function setup(answers: SshAnswer[], extra: Item[] = [], startLocked = false) {
   let onRequest: (r: AgentRequest) => void = () => {}
   const replies = new Map<number, unknown>()
   const channel: AgentChannel = { onRequest: (fn) => { onRequest = fn }, reply: async (id, r) => { replies.set(id, r) } }
   const item: Item = { id: 'i1', vaultId: 'v1', version: 1, updatedAt: '', payload: { type: 'ssh_key', title: 'Build box', private_key: keys.ed25519.priv } }
-  let unlocked = true
+  let unlocked = !startLocked
+  let waits = 0
   const asks: SshAsk[] = []
   const agent = new SshAgent(channel, {
-    local: memory(), unlocked: () => unlocked, items: () => unlocked ? [item, { ...item, id: 'i2', payload: { type: 'login', title: 'x' } }] : [],
+    local: memory(), unlocked: () => unlocked, items: () => unlocked ? [item, { ...item, id: 'i2', payload: { type: 'login', title: 'x' } }, ...extra] : [],
+    waitForUnlock: async () => { waits++; unlocked = true; return true },
     approve: async (a) => { asks.push(a); const answer = answers.shift() ?? null; if (answer) unlocked = true; return answer },
   })
   let next = 1
@@ -31,7 +34,7 @@ function setup(answers: SshAnswer[]) {
     for (let i = 0; i < 200 && !replies.has(id); i++) await new Promise((r) => setTimeout(r, 5))
     return replies.get(id)
   }
-  return { agent, call, asks, lock: () => { unlocked = false; agent.locked() } }
+  return { agent, call, asks, lock: () => { unlocked = false; agent.locked() }, waits: () => waits }
 }
 
 const client = (appKey = '100:1') => ({ name: 'ssh', app: 'konsole', appKey })
@@ -74,5 +77,25 @@ describe.skipIf(!hasSshKeygen)('SSH agent', () => {
     const [{ blob }] = await t.call({ kind: 'list' }) as { blob: string }[]
     expect(await t.call({ kind: 'sign', blob, data: V.b64(V.utf8('x')), flags: 0, client: client() })).toBeNull()
     expect(await t.call({ kind: 'sign', blob: V.b64(V.random(51)), data: '', flags: 0, client: client() })).toBeNull()
+  })
+
+  it('lists PEM keys, and says why an item can’t be used', async () => {
+    const broken: Item = { id: 'i3', vaultId: 'v1', version: 1, updatedAt: '', payload: { type: 'ssh_key', title: 'Old key', private_key: '-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----' } }
+    const pem: Item = { id: 'i4', vaultId: 'v1', version: 1, updatedAt: '', payload: { type: 'ssh_key', title: 'PEM key', private_key: Object.values(other)[0].priv } }
+    const t = setup([], [broken, pem])
+    expect(await t.call({ kind: 'list' })).toHaveLength(2)
+    const statuses = await t.agent.statuses()
+    expect(statuses.map((k) => [k.title, k.problem ? 'problem' : 'ok'])).toEqual([['Build box', 'ok'], ['Old key', 'problem'], ['PEM key', 'ok']])
+    expect(statuses[1].problem).toMatch(/passphrase/)
+  })
+
+  it('locked with nothing remembered: asks to unlock, then lists', async () => {
+    const t = setup([], [], true)
+    expect(await t.call({ kind: 'list' })).toHaveLength(1)
+    expect(t.waits()).toBe(1)
+    // Remembered now: a later list while locked answers at once
+    t.lock()
+    expect(await t.call({ kind: 'list' })).toHaveLength(1)
+    expect(t.waits()).toBe(1)
   })
 })

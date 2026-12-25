@@ -8,7 +8,7 @@
  *   process, by its start time) for that key until the vault locks.
  */
 import * as V from '../crypto/vsp'
-import { readPrivateKey, sign, type SigningKey } from './sshKeys'
+import { fingerprint, readPrivateKey, sign, type SigningKey } from './sshKeys'
 import type { Item, KeyValue } from './store'
 
 export const SSH_KEYS_KEY = 'vsp.sshKeys'
@@ -41,13 +41,18 @@ export interface AgentDeps {
   items(): Item[]
   /** Shows the request; the vault is open after an approved answer. */
   approve(ask: SshAsk): Promise<SshAnswer>
+  /** Brings the window forward to unlock, and waits a while: true once the vault is open. */
+  waitForUnlock?(): Promise<boolean>
 }
+
+/** An `ssh_key` item as the agent sees it: offered, or why not. */
+export interface KeyStatus { id: string; title: string; fingerprint: string; type: string; problem: string | null }
 
 interface Remembered { blob: string; comment: string; title: string }
 interface Loaded { item: Item; key: SigningKey }
 
 export class SshAgent {
-  private cache = new Map<string, { version: number; key: SigningKey | null }>()
+  private cache = new Map<string, { version: number; key: SigningKey | null; problem: string | null }>()
   private approvals = new Set<string>()
   private queue: Promise<unknown> = Promise.resolve()
 
@@ -66,19 +71,39 @@ export class SshAgent {
   async keys(): Promise<Loaded[]> {
     const out: Loaded[] = []
     for (const item of this.deps.items()) {
-      if (item.payload.type !== 'ssh_key' || typeof item.payload.private_key !== 'string' || !item.payload.private_key.trim()) continue
-      let cached = this.cache.get(item.id)
-      if (!cached || cached.version !== item.version) {
-        let key: SigningKey | null = null
-        try { key = await readPrivateKey(item.payload.private_key as string, String(item.payload.title ?? '')) } catch { key = null }
-        cached = { version: item.version, key }
-        this.cache.set(item.id, cached)
-      }
+      if (item.payload.type !== 'ssh_key') continue
+      const cached = await this.load(item)
       if (cached.key) out.push({ item, key: cached.key })
     }
     const list: Remembered[] = out.map(({ item, key }) => ({ blob: V.b64(key.blob), comment: key.comment, title: String(item.payload.title ?? '') }))
     try { this.deps.local?.setItem(SSH_KEYS_KEY, JSON.stringify(list)) } catch { /* storage blocked */ }
     return out
+  }
+
+  private async load(item: Item) {
+    let cached = this.cache.get(item.id)
+    if (!cached || cached.version !== item.version) {
+      const text = typeof item.payload.private_key === 'string' ? item.payload.private_key : ''
+      let key: SigningKey | null = null, problem: string | null = null
+      try { key = await readPrivateKey(text, String(item.payload.title ?? '')) } catch (e) { problem = (e as Error).message || 'This private key couldn’t be read.' }
+      cached = { version: item.version, key, problem }
+      this.cache.set(item.id, cached)
+    }
+    return cached
+  }
+
+  /** Every SSH key item in the open vault, and why any can't be used. */
+  async statuses(): Promise<KeyStatus[]> {
+    const out: KeyStatus[] = []
+    for (const item of this.deps.items()) {
+      if (item.payload.type !== 'ssh_key') continue
+      const c = await this.load(item)
+      out.push({
+        id: item.id, title: String(item.payload.title ?? '') || 'SSH key',
+        fingerprint: c.key ? fingerprint(c.key.blob) : '', type: c.key?.type ?? '', problem: c.problem,
+      })
+    }
+    return out.sort((a, b) => a.title.localeCompare(b.title))
   }
 
   forget() {
@@ -91,6 +116,8 @@ export class SshAgent {
     let result: unknown = null
     try {
       if (req.kind === 'list') {
+        // Locked, with nothing remembered yet: ask to unlock, as the Mac app does
+        if (!this.deps.unlocked() && !this.remembered.length) await this.deps.waitForUnlock?.()
         result = this.deps.unlocked()
           ? (await this.keys()).map(({ key }) => ({ blob: V.b64(key.blob), comment: key.comment }))
           : this.remembered.map(({ blob, comment }) => ({ blob, comment }))

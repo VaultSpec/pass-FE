@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { sha512 } from '@noble/hashes/sha2.js'
 import * as V from '../crypto/vsp'
-import { fingerprint, keyTypeOf, readPrivateKey, RSA_SHA2_256, RSA_SHA2_512, sign, sshString } from './sshKeys'
-import { hasSshKeygen, makeKeys } from './sshTestKeys'
+import { fingerprint, keyTypeOf, normalizeKey, readPrivateKey, RSA_SHA2_256, RSA_SHA2_512, sign, sshString } from './sshKeys'
+import { hasSshKeygen, makeKeys, makeOtherFormats } from './sshTestKeys'
 
 const keys = hasSshKeygen ? makeKeys() : ({} as ReturnType<typeof makeKeys>)
 
@@ -59,7 +59,36 @@ describe.skipIf(!hasSshKeygen)('SSH keys for the agent', () => {
 
   it('says why a key can’t be used', async () => {
     await expect(readPrivateKey('')).rejects.toThrow('no private key')
-    await expect(readPrivateKey('-----BEGIN RSA PRIVATE KEY-----\nAAAA\n-----END RSA PRIVATE KEY-----')).rejects.toThrow('OpenSSH private keys')
+    await expect(readPrivateKey('-----BEGIN RSA PRIVATE KEY-----\nAAAA\n-----END RSA PRIVATE KEY-----')).rejects.toThrow('couldn’t be read')
     await expect(readPrivateKey('nonsense')).rejects.toThrow('couldn’t be read')
+  })
+
+  const other = hasSshKeygen ? makeOtherFormats() : {}
+  for (const [name, k] of Object.entries(other)) {
+    it(`reads ${name} and signs so OpenSSH accepts it`, async () => {
+      const key = await readPrivateKey(k.priv, 'From title')
+      const [type, b64] = k.pub.split(' ')
+      expect(key.type).toBe(type)
+      expect(V.b64(key.blob)).toBe(V.b64(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))))
+      expect(key.comment).toBe('From title')
+      const message = V.utf8(`hello from ${name}`)
+      const sig = await sshsig(key, message, type === 'ssh-rsa' ? RSA_SHA2_256 : 0)
+      expect(opensshAccepts(sig, message)).toBe(true)
+    })
+  }
+
+  it('reads keys pasted onto one line', async () => {
+    for (const k of [keys.ed25519, keys.rsa2048, Object.values(other)[0]]) {
+      const oneLine = k.priv.replace(/\n/g, ' ')
+      expect(normalizeKey(oneLine)).toBe(k.priv.trim())
+      const key = await readPrivateKey(oneLine)
+      expect(V.b64(key.blob)).toBe(V.b64(Uint8Array.from(atob(k.pub.split(' ')[1]), (c) => c.charCodeAt(0))))
+    }
+  })
+
+  it('names passphrase-protected and PuTTY keys', async () => {
+    await expect(readPrivateKey('-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----')).rejects.toThrow('passphrase')
+    await expect(readPrivateKey('-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00\n\nAAAA\n-----END RSA PRIVATE KEY-----')).rejects.toThrow('passphrase')
+    await expect(readPrivateKey('PuTTY-User-Key-File-3: ssh-ed25519\n')).rejects.toThrow('PuTTY')
   })
 })
