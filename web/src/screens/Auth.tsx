@@ -4,6 +4,7 @@ import { ArrowLeft, Download, ShieldCheck } from 'lucide-react'
 import type { StartAgain as StartAgainLoss } from '../lib/api'
 import { nameFormatProblem, nameProblemText, type Domain } from '../account'
 import { passStore, useStore } from '../lib/store'
+import { PIN_MAX, PIN_MIN } from '../lib/pin'
 import { inviteCodeLooksRight, MOVE_ACCOUNT_ROUTE } from '../lib/invite'
 import { isStartingTrial } from '../lib/trial'
 import { Button, ErrorText, Field, Logo, PasswordInput, Spinner, useCopy } from '../ui/kit'
@@ -429,8 +430,11 @@ export function Unlock({ mode, previous }: { mode: 'account' | 'second_password'
   const store = useStore()
   const [password, setPassword] = useState('')
   const [forgot, setForgot] = useState(false)
+  const [usePassword, setUsePassword] = useState(false)
+  const [pinGone, setPinGone] = useState<string | null>(null)
   const { working, error, run } = useAction()
   if (forgot) return <ForgotUnlock mode={mode} onBack={() => setForgot(false)} />
+  if (store.pinReady && !usePassword && !pinGone) return <PinUnlock onPassword={(why) => { setPinGone(why ?? null); setUsePassword(true) }} />
   return (
     <AuthFrame
       title="Unlock your vault"
@@ -443,12 +447,45 @@ export function Unlock({ mode, previous }: { mode: 'account' | 'second_password'
         <Field label={mode === 'second_password' ? 'Second password' : previous ? 'Previous account password' : 'Password'}>
           <PasswordInput value={password} onChange={setPassword} autoFocus mono={false} />
         </Field>
-        <ErrorText>{error}</ErrorText>
+        <ErrorText>{error ?? pinGone}</ErrorText>
         <Button size="lg" block working={working} disabled={!password}>{working ? 'Unlocking…' : 'Unlock'}</Button>
         {mode === 'second_password' || previous
           ? <p className="hint" style={{ textAlign: 'center' }}><button type="button" className="link-btn" onClick={() => setForgot(true)}>
               {mode === 'second_password' ? 'Forgot your second password?' : 'Forgot your previous password?'}</button></p>
           : null}
+      </form>
+    </AuthFrame>
+  )
+}
+
+/** Unlock with the PIN set on this computer. */
+function PinUnlock({ onPassword }: { onPassword: (why?: string) => void }) {
+  const store = useStore()
+  const [pin, setPin] = useState('')
+  const { working, error, run } = useAction()
+  return (
+    <AuthFrame
+      title="Unlock your vault"
+      subtitle={<>Enter your PIN for <b style={{ color: 'var(--text)' }}>{store.email}</b>.</>}
+      foot={<>Not you? <button className="link-btn" onClick={() => store.switchAccount()}>Sign out</button></>}
+    >
+      <form className="stack" style={{ gap: 16 }} onSubmit={(e) => {
+        e.preventDefault()
+        void run(async () => {
+          try { await passStore.unlockWithPin(pin) } catch (err) {
+            setPin('')
+            if (!passStore.pinReady) onPassword((err as Error).message)
+            throw err
+          }
+        })
+      }}>
+        <Field label="PIN">
+          <input className="input mono" type="password" inputMode="numeric" autoComplete="off" autoFocus value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, PIN_MAX))} style={{ letterSpacing: '0.3em', textAlign: 'center' }} />
+        </Field>
+        <ErrorText>{error}</ErrorText>
+        <Button size="lg" block working={working} disabled={pin.length < PIN_MIN}>{working ? 'Unlocking…' : 'Unlock'}</Button>
+        <p className="hint" style={{ textAlign: 'center' }}><button type="button" className="link-btn" onClick={() => onPassword()}>Use password instead</button></p>
       </form>
     </AuthFrame>
   )

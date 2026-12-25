@@ -17,9 +17,11 @@ const keysOf = (...people: Me[]) => Object.fromEntries(people.map((p) => [Org.ke
 describe('policies', () => {
   const org = (id: string, policies: object, status = 'active') => ({ id, status, policies: { ...NO_POLICIES, ...policies } }) as RemoteOrg
   it('takes the strictest of several organisations, and ignores ones you aren’t active in', () => {
-    expect(appRules([])).toEqual({ autoLock: null, clearClipboard: null, secondPasswordLength: 10, noExport: [] })
+    expect(appRules([])).toEqual({ autoLock: null, clearClipboard: null, secondPasswordLength: 10, noExport: [], pinUnlock: 'allowed' })
     expect(appRules([org('a', { auto_lock: 15, export: false }), org('b', { auto_lock: 5, clear_clipboard: 30, second_password: true, second_password_length: 16 }),
-      org('c', { auto_lock: 1, export: false }, 'suspended')])).toEqual({ autoLock: 5, clearClipboard: 30, secondPasswordLength: 16, noExport: ['a'] })
+      org('c', { auto_lock: 1, export: false }, 'suspended')])).toEqual({ autoLock: 5, clearClipboard: 30, secondPasswordLength: 16, noExport: ['a'], pinUnlock: 'allowed' })
+    expect(appRules([org('a', { pin_unlock: 'while_open' }), org('b', {}), org('c', { pin_unlock: 'off' }, 'suspended')]).pinUnlock).toBe('while_open')
+    expect(appRules([org('a', { pin_unlock: 'while_open' }), org('b', { pin_unlock: 'off' })]).pinUnlock).toBe('off')
     // A server from before policies sends none
     expect(appRules([{ id: 'x', status: 'active' }]).autoLock).toBeNull()
   })

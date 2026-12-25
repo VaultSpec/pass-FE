@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Check, ChevronRight, Compass, Copy, Download, Fingerprint, KeyRound, Laptop, Layers, Lock, LogOut, Monitor, Moon, ShieldCheck, ShieldPlus, Smartphone, Sun, Timer, Trash2, TriangleAlert, Upload, UserX } from 'lucide-react'
+import { Check, ChevronRight, Compass, Copy, Download, Fingerprint, Grid3x3, KeyRound, Laptop, Layers, Lock, LogOut, Monitor, Moon, ShieldCheck, ShieldPlus, Smartphone, Sun, Timer, Trash2, TriangleAlert, Upload, UserX } from 'lucide-react'
 import { encode } from 'uqr'
 import type { DeviceSession, TotpMethod, TotpSetup, TwoFactorState } from '../lib/api'
 import { lockAfter } from '../lib/recovery'
 import { AUTO_LOCK_KEY, useStore } from '../lib/store'
+import { PIN_MAX, PIN_MIN, PIN_TRIES, validPin, type PinMode } from '../lib/pin'
 import { Button, Confirm, ErrorText, Field, IconButton, Modal, PasswordInput, Spinner, useCopy, useToast } from '../ui/kit'
 import { navigate } from './Home'
 import { Page } from './Page'
@@ -56,7 +57,7 @@ export function Settings({ onMenu, onManageVaults, onTour }: { onMenu: () => voi
   const copy = useCopy()
   const [autoLock, setAutoLock] = useState(() => Number(localStorage.getItem(AUTO_LOCK_KEY) ?? 15))
   const [theme, setTheme] = useState(() => localStorage.getItem(THEME_KEY) ?? 'system')
-  const [modal, setModal] = useState<'password' | 'second' | 'twoFactor' | 'delete' | 'signout' | null>(null)
+  const [modal, setModal] = useState<'password' | 'second' | 'pin' | 'twoFactor' | 'delete' | 'signout' | null>(null)
   const [twoFactor, setTwoFactor] = useState<TwoFactorState | null>(null)
   const second = store.account?.unlock_mode === 'second_password'
   const most = store.rules.autoLock, strict = store.orgs.find((o) => o.policies?.auto_lock === most)
@@ -88,6 +89,11 @@ export function Settings({ onMenu, onManageVaults, onTour }: { onMenu: () => voi
           <Row icon={<KeyRound size={17} />} title="Account password" description="Signs you in to VaultSpec Pass and Authenticator." onClick={() => setModal('password')} />
           <Row icon={<ShieldPlus size={17} />} title="Second password" description="A separate password that unlocks your vault."
             value={<Status on={second}>{second ? 'On' : 'Off'}</Status>} onClick={() => setModal('second')} />
+          {store.pinOffered ? (
+            <Row icon={<Grid3x3 size={17} />} title="Unlock with a PIN"
+              description={store.pinMode === 'start' ? 'Works when VaultSpec Pass starts, too.' : store.pinMode === 'open' ? 'Works while VaultSpec Pass is open.' : 'A short PIN instead of your password on this computer.'}
+              value={<Status on={store.pinMode != null}>{store.pinMode ? 'On' : 'Off'}</Status>} onClick={() => setModal('pin')} />
+          ) : null}
           <Row icon={<Timer size={17} />} title="Lock after inactivity" description={most == null ? 'Locks this browser when you step away.' : `${strict?.name ?? 'Your organisation'} asks for ${most} minute${most === 1 ? '' : 's'} at most.`}>
             <select className="select set-select" value={lockAfter(autoLock, most)} aria-label="Lock after inactivity"
               onChange={(e) => { const v = Number(e.target.value); setAutoLock(v); localStorage.setItem(AUTO_LOCK_KEY, String(v)) }}>
@@ -151,6 +157,7 @@ export function Settings({ onMenu, onManageVaults, onTour }: { onMenu: () => voi
 
       {modal === 'password' ? <ChangePassword onClose={() => setModal(null)} /> : null}
       {modal === 'second' ? <ExtraSecurity onClose={() => setModal(null)} /> : null}
+      {modal === 'pin' ? <PinUnlock onClose={() => setModal(null)} /> : null}
       {modal === 'twoFactor' ? <TwoFactor state={twoFactor} onChange={setTwoFactor} onClose={() => setModal(null)} /> : null}
       {modal === 'delete' ? <DeleteAccount onClose={() => setModal(null)} /> : null}
       {modal === 'signout' ? (
@@ -280,6 +287,80 @@ function ExtraSecurity({ onClose }: { onClose: () => void }) {
         {needed ? <div className="notice"><TriangleAlert size={18} /><span>{needed.name} asks for a second password. Without one, its vaults leave your devices.</span></div> : null}
         <Field label="Account password" hint="Your vault will unlock with this again."><PasswordInput value={next} onChange={setNext} mono={false} /></Field>
       </>}
+      <ErrorText>{error}</ErrorText>
+    </Modal>
+  )
+}
+
+/** Unlock with a PIN on this computer, and whether it works when the app starts too. */
+function PinUnlock({ onClose }: { onClose: () => void }) {
+  const store = useStore()
+  const toast = useToast()
+  const on = store.pinMode != null
+  const [action, setAction] = useState<'set' | 'off'>('set')
+  const [mode, setMode] = useState<PinMode>(store.pinMode ?? 'open')
+  const [password, setPassword] = useState('')
+  const [pin, setPin] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [atStart, setAtStart] = useState<boolean | null>(null)
+  const { working, error, setError, run } = useForm()
+  const second = store.account?.unlock_mode === 'second_password'
+  const whileOpenOnly = store.rules.pinUnlock === 'while_open'
+  useEffect(() => { store.pinAtStartPossible().then(setAtStart).catch(() => setAtStart(false)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const digits = (v: string) => v.replace(/\D/g, '').slice(0, PIN_MAX)
+
+  const submit = () => {
+    if (action === 'off') {
+      void run(async () => { await store.clearPin(); toast('PIN off'); onClose() })
+      return
+    }
+    if (!validPin(pin)) return setError(`Use ${PIN_MIN} to ${PIN_MAX} digits.`)
+    if (pin !== confirm) return setError('The PINs don’t match.')
+    void run(async () => {
+      if (!(await store.checkPassword(password))) throw new Error(second ? 'That second password isn’t right.' : 'That password isn’t right.')
+      await store.setPin(pin, mode)
+      toast(on ? 'PIN changed' : 'PIN on')
+      onClose()
+    })
+  }
+
+  return (
+    <Modal title="Unlock with a PIN" onClose={onClose} footer={<>
+      <Button variant="secondary" onClick={onClose} disabled={working}>Cancel</Button>
+      <Button variant={action === 'off' ? 'danger' : 'primary'} onClick={submit} working={working}
+        disabled={action === 'set' && (!password || !pin || !confirm)}>
+        {action === 'off' ? 'Turn Off' : on ? 'Save' : 'Turn On'}
+      </Button>
+    </>}>
+      <p className="muted small">Unlock this computer’s vault with a PIN of {PIN_MIN} to {PIN_MAX} digits instead of your password. After {PIN_TRIES} wrong PINs, your password is needed. Your PIN works only here; other devices still use your password.</p>
+      {on ? (
+        <div className="segmented" role="group">
+          <button aria-pressed={action === 'set'} onClick={() => setAction('set')}>Change</button>
+          <button aria-pressed={action === 'off'} onClick={() => setAction('off')}>Turn off</button>
+        </div>
+      ) : null}
+      {action === 'set' ? <>
+        <div className="stack" style={{ gap: 8 }} role="radiogroup" aria-label="When the PIN works">
+          <label className="auth-option" style={{ cursor: 'pointer' }}>
+            <span><input type="radio" name="pin-mode" checked={mode === 'open'} onChange={() => setMode('open')} /> <b>While VaultSpec Pass is open</b></span>
+            <span className="hint">After you quit or restart the computer, unlock once with your password. Nothing is saved on disk.</span>
+          </label>
+          <label className="auth-option" style={{ cursor: atStart ? 'pointer' : 'default', opacity: atStart ? 1 : 0.6 }}>
+            <span><input type="radio" name="pin-mode" checked={mode === 'start'} disabled={!atStart} onChange={() => setMode('start')} /> <b>Also when VaultSpec Pass starts</b></span>
+            <span className="hint">{atStart
+              ? 'Your vault’s key is kept in your system keyring, locked with your PIN. Someone who can run programs as you could try every PIN, so use more than 6 digits.'
+              : whileOpenOnly ? `${store.orgs.find((o) => o.policies?.pin_unlock === 'while_open')?.name ?? 'Your organisation'} allows a PIN only while VaultSpec Pass is open.`
+              : atStart === false ? 'Needs a system keyring, such as GNOME Keyring or KWallet. Install one and sign in again to use this.' : 'Checking for a system keyring…'}</span>
+          </label>
+        </div>
+        <Field label={second ? 'Second password' : 'Password'} hint="To confirm it’s you."><PasswordInput value={password} onChange={setPassword} autoFocus mono={false} /></Field>
+        <Field label={on ? 'New PIN' : 'PIN'} hint={`${PIN_MIN} to ${PIN_MAX} digits.`}>
+          <input className="input mono" type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(digits(e.target.value))} />
+        </Field>
+        <Field label="Confirm PIN">
+          <input className="input mono" type="password" inputMode="numeric" autoComplete="off" value={confirm} onChange={(e) => setConfirm(digits(e.target.value))} />
+        </Field>
+      </> : <p className="muted small">Your vault will unlock with your password only.</p>}
       <ErrorText>{error}</ErrorText>
     </Modal>
   )

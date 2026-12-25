@@ -25,14 +25,19 @@ export interface Policies {
   auto_lock: number | null
   clear_clipboard: number | null
   export: boolean
+  /** Unlock with a PIN in the desktop apps: not at all, only while the app is open, or also when it starts. Missing = allowed. */
+  pin_unlock?: PinRule
 }
+export type PinRule = 'off' | 'while_open' | 'allowed'
 export const NO_POLICIES: Policies = {
   two_step: false, second_password: false, min_app: 0, create_vaults: 'admins', move_out: 'everyone', two_owners: false,
   second_password_length: 12, auto_lock: null, clear_clipboard: null, export: true,
 }
 export const SECOND_PASSWORD_MIN = 10
+/** Strictest first. */
+const PIN_RULES: PinRule[] = ['off', 'while_open', 'allowed']
 
-export interface AppRules { autoLock: number | null; clearClipboard: number | null; secondPasswordLength: number; noExport: string[] }
+export interface AppRules { autoLock: number | null; clearClipboard: number | null; secondPasswordLength: number; noExport: string[]; pinUnlock: PinRule }
 
 /** What this app follows. With several organisations, the strictest of each rule applies. */
 export function appRules(orgs: Pick<RemoteOrg, 'id' | 'status' | 'policies'>[]): AppRules {
@@ -43,6 +48,7 @@ export function appRules(orgs: Pick<RemoteOrg, 'id' | 'status' | 'policies'>[]):
     clearClipboard: least(mine.map(({ p }) => p.clear_clipboard)),
     secondPasswordLength: Math.max(SECOND_PASSWORD_MIN, ...mine.filter(({ p }) => p.second_password).map(({ p }) => p.second_password_length)),
     noExport: mine.filter(({ p }) => !p.export).map(({ id }) => id),
+    pinUnlock: PIN_RULES.find((r) => mine.some(({ p }) => (p.pin_unlock ?? 'allowed') === r)) ?? 'allowed',
   }
 }
 

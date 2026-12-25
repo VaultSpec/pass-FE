@@ -19,6 +19,8 @@ import { isReadOnly } from './billing'
 import type { Account, Billing, BillingDetails, EventFilter, OrgEvent, Departure, DepartureItem, GivenVault, InviteResult, LostAccess, OrgVault, RemoteRecovery, StartAgain, MemberRole, MyOrgInvite, MyTeam, OrgDashboard, OrgInvite, OrgPerson, RemoteInvite, RemoteOrg, RemoteItem, RemoteLink, RemoteTeam, SharedVault, PersonAccess, TeamRoute, RemoteVault, Session, TotpMethod, TotpSetup, TwoFactorState } from './api'
 import * as Orgs from './orgs'
 import * as Recovery from './recovery'
+import * as Pin from './pin'
+import type { PinMode, PinSaved, PinSeal, SecretStore } from './pin'
 import { sharedCopy } from './links'
 import { checkGrant, grant, person } from './sharing'
 import * as Teams from './teams'
@@ -171,14 +173,25 @@ export interface StoreHost {
   onSignedOutElsewhere?: (fn: () => void) => void
   /** The Pass session's device name. */
   deviceName?: string
+  /** The desktop apps: unlock with a PIN can be offered. */
+  pin?: boolean
+  /** The system keyring, for a PIN that also works when the app starts. */
+  secrets?: SecretStore | null
 }
+
+/** Set by the desktop apps before the web app starts. */
+export interface DesktopHost { secrets: SecretStore | null }
+declare global { interface Window { vspDesktop?: DesktopHost } }
 
 function pageStorage(which: 'localStorage' | 'sessionStorage'): KeyValue | null {
   try { return typeof window !== 'undefined' ? window[which] : null } catch { return null }
 }
 
 function browserHost(): StoreHost {
+  const desktop = typeof window !== 'undefined' ? window.vspDesktop : undefined
   return {
+    pin: Boolean(desktop),
+    secrets: desktop?.secrets ?? null,
     local: pageStorage('localStorage'),
     session: pageStorage('sessionStorage'),
     argon2,
@@ -325,6 +338,7 @@ export class PassStore {
       this.address = saved.address ?? null
       this.api.refreshToken = saved.refreshToken
       this.phase = { name: 'unlock', mode: saved.account.unlock_mode, previous: false }
+      void this.loadPinAtStart()
     }
     // Signed out in another tab: sign out here too
     host.onSignedOutElsewhere?.(() => { if (this.remember && this.phase.name !== 'signIn') this.forget() })
@@ -741,6 +755,138 @@ export class PassStore {
     await this.ready()
   }
 
+  // ─── Unlock with a PIN (desktop apps) ──────────────────────────────────────
+
+  /** The account key sealed under the PIN, in memory. Kept when the vault locks; gone when the app quits. */
+  private pinSeal: PinSeal | null = null
+
+  /** The unlock screen can offer the PIN. */
+  get pinReady() { return this.pinSeal != null && this.pinSeal.tries < Pin.PIN_TRIES }
+
+  /** This app can offer a PIN, and the organisations allow it. */
+  get pinOffered() { return Boolean(this.host.pin) && this.rules.pinUnlock !== 'off' }
+
+  /** The PIN can also work when the app starts: a keyring is there and the organisations allow it. */
+  async pinAtStartPossible(): Promise<boolean> {
+    if (!this.host.secrets || this.rules.pinUnlock !== 'allowed') return false
+    try { return await this.host.secrets.available() } catch { return false }
+  }
+
+  get pinMode(): PinMode | null {
+    return this.account ? load<PinSaved>(this.host.local, Pin.pinSavedKey(this.account.user_id))?.mode ?? null : null
+  }
+
+  /** Turns the PIN on, or changes it or when it works. The vault must be open. */
+  async setPin(pin: string, mode: PinMode) {
+    const account = this.account, key = this.accountKey
+    if (!account || !key) throw new Failure('Unlock your vault first.')
+    if (!this.pinOffered) throw new Failure('Unlock with a PIN isn’t available here.')
+    if (!Pin.validPin(pin)) throw new Failure(`Use ${Pin.PIN_MIN} to ${Pin.PIN_MAX} digits.`)
+    if (mode === 'start' && !(await this.pinAtStartPossible())) throw new Failure('Your PIN can only work while VaultSpec Pass is open.')
+    const seal = await Pin.sealWithPin(pin, key, account.user_id, this.host.argon2)
+    const saved: PinSaved = { v: 1, mode, box: await Pin.boxPin(key, account.user_id, pin) }
+    const name = Pin.pinSecretName(account.user_id)
+    if (mode === 'start') await this.host.secrets!.set(name, JSON.stringify(seal))
+    else await this.host.secrets?.delete(name).catch(() => {})
+    store(this.host.local, Pin.pinSavedKey(account.user_id), saved)
+    this.pinSeal = seal
+    this.changed()
+  }
+
+  /** Turns the PIN off on this computer. */
+  async clearPin() {
+    const account = this.account
+    this.pinSeal = null
+    if (!account) return
+    store(this.host.local, Pin.pinSavedKey(account.user_id), null)
+    try { await this.host.secrets?.delete(Pin.pinSecretName(account.user_id)) } catch { /* no keyring */ }
+    this.changed()
+  }
+
+  /** Unlock screen: the PIN instead of the password. */
+  async unlockWithPin(pin: string) {
+    const account = this.account, seal = this.pinSeal
+    if (!account || !seal || this.phase.name !== 'unlock' || !this.pinReady) throw new Failure('Unlock with your password.')
+    const atStart = this.pinMode === 'start'
+    const name = Pin.pinSecretName(account.user_id)
+    // Counted before the PIN is tried, so quitting halfway doesn't give a free try
+    seal.tries++
+    if (atStart) await this.host.secrets?.set(name, JSON.stringify(seal)).catch(() => {})
+    let key: Uint8Array
+    try {
+      key = await Pin.openWithPin(pin, seal, account.user_id, this.host.argon2)
+    } catch {
+      const left = Pin.PIN_TRIES - seal.tries
+      if (left > 0) {
+        this.changed()
+        throw new Failure(`That PIN isn’t right. ${left} ${left === 1 ? 'try' : 'tries'} left.`)
+      }
+      this.pinSeal = null
+      if (atStart) await this.host.secrets?.delete(name).catch(() => {})
+      this.changed()
+      throw new Failure('Too many wrong PINs. Unlock with your password; your PIN works again after that.')
+    }
+    seal.tries = 0
+    if (atStart) await this.host.secrets?.set(name, JSON.stringify(seal)).catch(() => {})
+    try {
+      await this.unlockWithAccountKey(key)
+    } catch (e) {
+      // Sealed before the account's keys changed
+      if (e instanceof Failure && this.phase.name === 'unlock') { await this.clearPin(); throw new Failure('Your PIN no longer works. Unlock with your password.') }
+      throw e
+    }
+  }
+
+  /** At start, with "Also when Pass starts": the sealed key from the keyring. */
+  private async loadPinAtStart() {
+    const account = this.account
+    if (!account || this.pinMode !== 'start' || !this.host.secrets) return
+    try {
+      const seal = Pin.parseSeal(await this.host.secrets.get(Pin.pinSecretName(account.user_id)))
+      if (seal && this.account === account && this.phase.name === 'unlock') { this.pinSeal = seal; this.changed() }
+    } catch { /* keyring locked or gone: the password works */ }
+  }
+
+  /** After any unlock: the PIN works again at the next lock, without asking for it. */
+  private async armPin() {
+    const account = this.account, key = this.accountKey
+    const saved = account ? load<PinSaved>(this.host.local, Pin.pinSavedKey(account.user_id)) : null
+    if (!account || !key || !saved || !this.host.pin) return
+    const name = Pin.pinSecretName(account.user_id)
+    try {
+      if (this.pinSeal) {
+        if (this.pinSeal.tries === 0) return
+        this.pinSeal.tries = 0
+        if (saved.mode === 'start') await this.host.secrets?.set(name, JSON.stringify(this.pinSeal))
+        return
+      }
+      const pin = await Pin.unboxPin(key, account.user_id, saved.box)
+      const seal = await Pin.sealWithPin(pin, key, account.user_id, this.host.argon2)
+      if (saved.mode === 'start') {
+        if (!(await this.pinAtStartPossible())) store(this.host.local, Pin.pinSavedKey(account.user_id), { ...saved, mode: 'open' } satisfies PinSaved)
+        else await this.host.secrets!.set(name, JSON.stringify(seal))
+      }
+      if (this.accountKey === key) this.pinSeal = seal
+    } catch {
+      // Sealed under an earlier account key
+      await this.clearPin()
+    }
+  }
+
+  /** The organisations' `pin_unlock`, once they're known. */
+  private async followPinRule() {
+    const account = this.account, mode = this.pinMode
+    if (!account || !mode) return
+    const rule = this.rules.pinUnlock
+    if (rule === 'off' || !this.host.pin) return this.clearPin()
+    if (rule === 'while_open' && mode === 'start') {
+      const saved = load<PinSaved>(this.host.local, Pin.pinSavedKey(account.user_id))
+      if (saved) store(this.host.local, Pin.pinSavedKey(account.user_id), { ...saved, mode: 'open' } satisfies PinSaved)
+      try { await this.host.secrets?.delete(Pin.pinSecretName(account.user_id)) } catch { /* no keyring */ }
+      this.changed()
+    }
+  }
+
   /**
    * Version 2: Pass's account key, sealed under the VaultSpec account key, so the account's recovery key (and a
    * password changed elsewhere) can still open the vault. Stored once per account key.
@@ -783,6 +929,7 @@ export class PassStore {
   }
 
   private async ready() {
+    void this.armPin()
     void this.linkPassKey()
     void this.loadAddress()
     if (this.moveNotice) void this.endOtherPassSessions()
@@ -790,6 +937,7 @@ export class PassStore {
     await this.loadGenerated()
     this.changed()
     await this.sync()
+    if (!this.syncError) void this.followPinRule()
     if (!this.syncError && this.vaults.length === 0) {
       try { await this.createVault('Personal', 'personal') } catch { /* shown on next sync */ }
     }
@@ -844,6 +992,7 @@ export class PassStore {
   }
 
   private forget() {
+    void this.clearPin()
     saveSaved(this.host, null, this.remember)
     if (this.account) try { this.host.local?.removeItem(GENERATED_KEY(this.account.user_id)) } catch { /* storage blocked */ }
     this.lock()
@@ -2262,6 +2411,8 @@ export class PassStore {
       ...this.account!, kdf: creds.kdf, salt: creds.salt, account_key_password: creds.account_key_password, unlock_mode: unlockMode,
     }
     this.persist({ account: this.account })
+    // A new unlock password: the PIN is set again, with it
+    await this.clearPin()
     this.changed()
   }
 
