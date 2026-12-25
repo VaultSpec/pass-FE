@@ -569,6 +569,42 @@ button.group-row:focus-visible, .group > .add-row:focus-visible { outline-offset
 
 .lock-veil { position: fixed; inset: 0; z-index: 70; }
 
+/* ─── Wide screens ────────────────────────────────────────────────────────── */
+
+/* Monitors: the columns grow, and the item sits in the middle of its pane instead of against the list. */
+@media (min-width: 1600px) {
+  .shell { grid-template-columns: 240px 380px minmax(0, 1fr); }
+  .shell.no-list { grid-template-columns: 240px minmax(0, 1fr); }
+  .detail, .editor, .detail-head { max-width: 960px; margin-inline: auto; }
+  .detail, .editor { padding-inline: 40px; }
+  .detail-head { padding-inline: 40px; }
+}
+
+/* Large monitors (1440p and up at 100%): a step up in size, so text isn't lost on a big screen. */
+@media (min-width: 2000px) {
+  .shell { grid-template-columns: 264px 440px minmax(0, 1fr); }
+  .shell.no-list { grid-template-columns: 264px minmax(0, 1fr); }
+  .detail, .editor, .detail-head { max-width: 1080px; }
+  .sidebar-head .name { font-size: 17px; }
+  .sidebar .btn-block { height: 38px; font-size: 14px; }
+  .side-title, .side-title button { font-size: 12.5px; }
+  .side-item { height: 34px; font-size: 14px; gap: 10px; }
+  .side-item .count { font-size: 12px; }
+  .search .input { height: 38px; font-size: 14px; }
+  .list-section { font-size: 13.5px; }
+  .list-row { padding: 8px 10px; gap: 12px; }
+  .list-row .title { font-size: 14.5px; }
+  .list-row .sub { font-size: 13px; }
+  .vault-switch .name { font-size: 18px; }
+  .detail-hero h1 { font-size: 30px; }
+  .detail-hero .meta { font-size: 14px; }
+  .field-row { min-height: 60px; padding: 12px 14px 12px 18px; }
+  .field-row .k { font-size: 13px; }
+  .field-row .v { font-size: 16px; }
+  .totp .code { font-size: 22px; }
+  .page-inner { max-width: 840px; }
+}
+
 /* ─── Narrow screens ──────────────────────────────────────────────────────── */
 
 .mobile-only { display: none; }
