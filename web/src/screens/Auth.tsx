@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { ArrowLeft, Download, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Download, Fingerprint, ShieldCheck } from 'lucide-react'
 import type { StartAgain as StartAgainLoss } from '../lib/api'
 import { nameFormatProblem, nameProblemText, type Domain } from '../account'
 import { passStore, useStore } from '../lib/store'
@@ -463,10 +463,19 @@ function PinUnlock({ onPassword }: { onPassword: (why?: string) => void }) {
   const store = useStore()
   const [pin, setPin] = useState('')
   const { working, error, run } = useAction()
+  const [reading, setReading] = useState(false)
+  const finger = store.fingerprintReady
+  const useFinger = () => {
+    if (reading) return
+    setReading(true)
+    void run(async () => { try { await passStore.unlockWithFingerprint() } finally { setReading(false) } })
+  }
+  // Like Touch ID: ask for a finger as soon as the screen shows
+  useEffect(() => { if (finger) useFinger() }, [finger]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <AuthFrame
       title="Unlock your vault"
-      subtitle={<>Enter your PIN for <b style={{ color: 'var(--text)' }}>{store.email}</b>.</>}
+      subtitle={<>{reading ? 'Touch the fingerprint reader, or enter' : 'Enter'} your PIN for <b style={{ color: 'var(--text)' }}>{store.email}</b>.</>}
       foot={<>Not you? <button className="link-btn" onClick={() => store.switchAccount()}>Sign out</button></>}
     >
       <form className="stack" style={{ gap: 16 }} onSubmit={(e) => {
@@ -484,7 +493,8 @@ function PinUnlock({ onPassword }: { onPassword: (why?: string) => void }) {
             onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, PIN_MAX))} style={{ letterSpacing: '0.3em', textAlign: 'center' }} />
         </Field>
         <ErrorText>{error}</ErrorText>
-        <Button size="lg" block working={working} disabled={pin.length < PIN_MIN}>{working ? 'Unlocking…' : 'Unlock'}</Button>
+        <Button size="lg" block working={working && !reading} disabled={pin.length < PIN_MIN}>{working && !reading ? 'Unlocking…' : 'Unlock'}</Button>
+        {finger && !reading ? <Button type="button" variant="secondary" block onClick={useFinger}><Fingerprint size={16} /> Use fingerprint</Button> : null}
         <p className="hint" style={{ textAlign: 'center' }}><button type="button" className="link-btn" onClick={() => onPassword()}>Use password instead</button></p>
       </form>
     </AuthFrame>

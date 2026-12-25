@@ -48,9 +48,10 @@ describe('PIN sealing', () => {
   })
 })
 
-async function signedIn(opts: { pin?: boolean; secrets?: SecretStore | null; local?: KeyValue; same?: { accountKey: Uint8Array; account: Account } } = {}) {
+async function signedIn(opts: { pin?: boolean; secrets?: SecretStore | null; local?: KeyValue; same?: { accountKey: Uint8Array; account: Account }; finger?: { available(): Promise<boolean>; verify(): Promise<boolean> } } = {}) {
   const local = opts.local ?? memory()
-  const store = new PassStore({ local, session: memory(), argon2: quick, pin: opts.pin ?? true, secrets: opts.secrets ?? null })
+  const desktop = opts.finger ? { secrets: opts.secrets ?? keyring(), fingerprint: opts.finger } : null
+  const store = new PassStore({ local, session: memory(), argon2: quick, pin: opts.pin ?? true, secrets: opts.secrets ?? null, desktop })
   const accountKey = opts.same?.accountKey ?? V.random(32)
   const priv: V.PrivateKeys = { xwing: V.random(32), ed25519: V.random(32), mldsa65: V.random(32) }
   const account = opts.same?.account ?? {
@@ -156,5 +157,40 @@ describe('unlock with a PIN', () => {
     s.accountKey = V.random(32)
     await s.armPin()
     expect(a.store.pinMode).toBeNull()
+  })
+
+  it('fingerprint: added to a PIN, opens with a matched finger, kept in the keyring at start', async () => {
+    const local = memory(), secrets = keyring()
+    let match = true
+    const finger = { available: async () => true, verify: async () => match }
+    const a = await signedIn({ local, secrets, finger })
+    await expect(a.store.setFingerprint(true)).rejects.toThrow('PIN first')
+    await a.store.setPin('135791', 'start')
+    await a.store.setFingerprint(true)
+    expect(a.store.fingerprintOn).toBe(true)
+    expect(secrets.data.has('fp:user-1')).toBe(true)
+    a.store.lock()
+    expect(a.store.fingerprintReady).toBe(true)
+    match = false
+    await expect(a.store.unlockWithFingerprint()).rejects.toThrow('not recognised')
+    match = true
+    await a.store.unlockWithFingerprint()
+    expect(a.store.phase.name).toBe('unlocked')
+
+    // After a restart, from the keyring
+    const b = await signedIn({ local, secrets, finger, same: a })
+    b.store.lock()
+    await (b.store as unknown as { loadPinAtStart: () => Promise<void> }).loadPinAtStart()
+    expect(b.store.fingerprintReady).toBe(true)
+    await b.store.unlockWithFingerprint()
+    expect(b.store.phase.name).toBe('unlocked')
+
+    // Off, and gone with the PIN
+    await b.store.setFingerprint(false)
+    expect(secrets.data.has('fp:user-1')).toBe(false)
+    await b.store.setFingerprint(true)
+    await b.store.clearPin()
+    expect(secrets.data.size).toBe(0)
+    expect(b.store.fingerprintReady).toBe(false)
   })
 })

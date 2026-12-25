@@ -20,7 +20,9 @@ import type { Account, Billing, BillingDetails, EventFilter, OrgEvent, Departure
 import * as Orgs from './orgs'
 import * as Recovery from './recovery'
 import * as Pin from './pin'
-import type { PinMode, PinSaved, PinSeal, SecretStore } from './pin'
+import type { FingerprintSeal, PinMode, PinSaved, PinSeal, SecretStore } from './pin'
+import { BrowserLink, type Ask, type NativeChannel } from './browserLink'
+import { SshAgent, type AgentChannel, type SshAnswer, type SshAsk } from './sshAgent'
 import { sharedCopy } from './links'
 import { checkGrant, grant, person } from './sharing'
 import * as Teams from './teams'
@@ -177,10 +179,39 @@ export interface StoreHost {
   pin?: boolean
   /** The system keyring, for a PIN that also works when the app starts. */
   secrets?: SecretStore | null
+  /** The desktop apps: the rest of what they offer (tray, start at login, browser extension, SSH agent). */
+  desktop?: DesktopHost | null
 }
 
+/** A desktop setting the app keeps (tray, start at login). */
+export interface DesktopToggle { get(): Promise<boolean>; set(on: boolean): Promise<void> }
+
 /** Set by the desktop apps before the web app starts. */
-export interface DesktopHost { secrets: SecretStore | null }
+export interface DesktopHost {
+  secrets: SecretStore | null
+  /** Keep running in the tray when the window closes. */
+  tray?: DesktopToggle
+  /** Start (in the tray) when you log in. */
+  autostart?: DesktopToggle
+  /** "Lock now" from the tray menu. */
+  onLockRequest?: (fn: () => void) => void
+  /** Tells the tray whether the vault is open. */
+  lockState?: (locked: boolean) => void
+  /** The app's version, for the browser extension. */
+  version?: string
+  /** Brings the window forward (it may be hidden in the tray). */
+  showWindow?: () => void
+  /** Messages from and to the browser extension. */
+  native?: NativeChannel
+  /** "Browser extensions" on: the browsers can find the app (native messaging host files). */
+  browserHosts?: DesktopToggle
+  /** The SSH agent's requests. */
+  ssh?: AgentChannel
+  /** fprintd: a finger is enrolled, and checking one. */
+  fingerprint?: { available(): Promise<boolean>; verify(): Promise<boolean> }
+  /** The SSH agent on or off, and its socket. */
+  sshAgent?: DesktopToggle & { socket(): Promise<string> }
+}
 declare global { interface Window { vspDesktop?: DesktopHost } }
 
 function pageStorage(which: 'localStorage' | 'sessionStorage'): KeyValue | null {
@@ -192,6 +223,7 @@ function browserHost(): StoreHost {
   return {
     pin: Boolean(desktop),
     secrets: desktop?.secrets ?? null,
+    desktop: desktop ?? null,
     local: pageStorage('localStorage'),
     session: pageStorage('sessionStorage'),
     argon2,
@@ -340,6 +372,32 @@ export class PassStore {
       this.phase = { name: 'unlock', mode: saved.account.unlock_mode, previous: false }
       void this.loadPinAtStart()
     }
+    host.desktop?.onLockRequest?.(() => { if (this.phase.name === 'unlocked') this.lock() })
+    if (host.desktop?.ssh) {
+      this.sshAgent = new SshAgent(host.desktop.ssh, {
+        local: host.local,
+        unlocked: () => this.phase.name === 'unlocked',
+        items: () => this.items,
+        approve: (ask) => new Promise<SshAnswer>((resolve) => {
+          this.sshAsk = { ask, resolve }
+          host.desktop?.showWindow?.()
+          this.changed()
+        }),
+      })
+    }
+    if (host.desktop?.native) {
+      this.browserLink = new BrowserLink(host.desktop.native, {
+        local: host.local,
+        version: () => host.desktop?.version ?? '',
+        state: () => ({ signedIn: this.account != null, unlocked: this.phase.name === 'unlocked', email: this.account ? (this.account.email || this.email).toLowerCase() : null }),
+        accountKey: () => this.phase.name === 'unlocked' ? this.accountKey : null,
+        approve: (ask) => new Promise<boolean>((resolve) => {
+          this.browserAsk = { ask, resolve }
+          host.desktop?.showWindow?.()
+          this.changed()
+        }),
+      })
+    }
     // Signed out in another tab: sign out here too
     host.onSignedOutElsewhere?.(() => { if (this.remember && this.phase.name !== 'signIn') this.forget() })
   }
@@ -348,7 +406,57 @@ export class PassStore {
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => this.listeners.delete(fn) }
   getVersion = () => this.version
-  private changed() { this.version++; this.listeners.forEach((fn) => fn()) }
+  private lastLocked: boolean | null = null
+  private changed() {
+    this.version++
+    this.listeners.forEach((fn) => fn())
+    const locked = this.phase.name !== 'unlocked'
+    if (locked !== this.lastLocked) { this.lastLocked = locked; this.host.desktop?.lockState?.(locked) }
+    this.browserLink?.stateChanged()
+  }
+
+  // ─── Browser extension (desktop apps) ──────────────────────────────────────
+
+  browserLink: BrowserLink | null = null
+  /** A browser asking to pair or unlock, waiting for the person. */
+  browserAsk: { ask: Ask; resolve: (ok: boolean) => void } | null = null
+
+  sshAgent: SshAgent | null = null
+  /** A program asking to use an SSH key, waiting for the person. */
+  sshAsk: { ask: SshAsk; resolve: (answer: SshAnswer) => void } | null = null
+
+  answerSsh(answer: SshAnswer) {
+    const a = this.sshAsk
+    this.sshAsk = null
+    a?.resolve(answer)
+    this.changed()
+  }
+
+  answerBrowser(ok: boolean) {
+    const a = this.browserAsk
+    this.browserAsk = null
+    a?.resolve(ok)
+    this.changed()
+  }
+
+  /** Confirms it's you with the PIN: unlocks the vault if it's locked. */
+  async confirmWithPin(pin: string) {
+    const key = await this.openPin(pin)
+    if (this.phase.name === 'unlocked') {
+      if (!this.accountKey || V.b64(key) !== V.b64(this.accountKey)) throw new Failure('That PIN isn’t right.')
+      return
+    }
+    await this.unlockWithKeyFromPin(key)
+  }
+
+  /** Confirms it's you with the password: unlocks the vault if it's locked. */
+  async confirmWithPassword(password: string) {
+    if (this.phase.name === 'unlocked') {
+      if (!(await this.checkPassword(password))) throw new Failure(this.account?.unlock_mode === 'second_password' ? 'That second password isn’t right.' : 'That password isn’t right.')
+      return
+    }
+    await this.unlock(password)
+  }
 
   private persist(patch: Partial<Saved>) {
     const next = { ...(loadSaved(this.host)?.saved ?? {}), ...patch } as Saved
@@ -764,6 +872,9 @@ export class PassStore {
   get pinReady() { return this.pinSeal != null && this.pinSeal.tries < Pin.PIN_TRIES }
 
   /** This app can offer a PIN, and the organisations allow it. */
+  /** What the desktop app offers, if this runs in one. */
+  get desktop() { return this.host.desktop ?? null }
+
   get pinOffered() { return Boolean(this.host.pin) && this.rules.pinUnlock !== 'off' }
 
   /** The PIN can also work when the app starts: a keyring is there and the organisations allow it. */
@@ -784,12 +895,15 @@ export class PassStore {
     if (!Pin.validPin(pin)) throw new Failure(`Use ${Pin.PIN_MIN} to ${Pin.PIN_MAX} digits.`)
     if (mode === 'start' && !(await this.pinAtStartPossible())) throw new Failure('Your PIN can only work while VaultSpec Pass is open.')
     const seal = await Pin.sealWithPin(pin, key, account.user_id, this.host.argon2)
-    const saved: PinSaved = { v: 1, mode, box: await Pin.boxPin(key, account.user_id, pin) }
+    const before = load<PinSaved>(this.host.local, Pin.pinSavedKey(account.user_id))
+    const saved: PinSaved = { v: 1, mode, box: await Pin.boxPin(key, account.user_id, pin), fingerprint: before?.fingerprint }
     const name = Pin.pinSecretName(account.user_id)
     if (mode === 'start') await this.host.secrets!.set(name, JSON.stringify(seal))
     else await this.host.secrets?.delete(name).catch(() => {})
     store(this.host.local, Pin.pinSavedKey(account.user_id), saved)
     this.pinSeal = seal
+    this.fpSeal = null
+    await this.armFingerprint(saved)
     this.changed()
   }
 
@@ -797,16 +911,82 @@ export class PassStore {
   async clearPin() {
     const account = this.account
     this.pinSeal = null
+    this.fpSeal = null
     if (!account) return
     store(this.host.local, Pin.pinSavedKey(account.user_id), null)
     try { await this.host.secrets?.delete(Pin.pinSecretName(account.user_id)) } catch { /* no keyring */ }
+    try { await this.host.secrets?.delete(Pin.fingerprintSecretName(account.user_id)) } catch { /* no keyring */ }
     this.changed()
+  }
+
+  // ─── Fingerprint (with a PIN, desktop apps with fprintd) ───
+
+  private fpSeal: FingerprintSeal | null = null
+
+  get fingerprintOn() {
+    return this.account ? Boolean(load<PinSaved>(this.host.local, Pin.pinSavedKey(this.account.user_id))?.fingerprint) : false
+  }
+  get fingerprintReady() { return this.fpSeal != null && this.pinMode != null && Boolean(this.host.desktop?.fingerprint) }
+
+  async fingerprintPossible(): Promise<boolean> {
+    try { return Boolean(await this.host.desktop?.fingerprint?.available()) } catch { return false }
+  }
+
+  /** Adds or removes the fingerprint (the PIN must be on). */
+  async setFingerprint(on: boolean) {
+    const account = this.account
+    const saved = account ? load<PinSaved>(this.host.local, Pin.pinSavedKey(account.user_id)) : null
+    if (!account || !this.accountKey || !saved) throw new Failure('Turn on unlock with a PIN first.')
+    if (on && !(await this.fingerprintPossible())) throw new Failure('Set up a fingerprint for your login first.')
+    const next = { ...saved, fingerprint: on }
+    store(this.host.local, Pin.pinSavedKey(account.user_id), next)
+    this.fpSeal = null
+    if (on) await this.armFingerprint(next)
+    else await this.host.secrets?.delete(Pin.fingerprintSecretName(account.user_id)).catch(() => {})
+    this.changed()
+  }
+
+  private async armFingerprint(saved: PinSaved) {
+    const account = this.account, key = this.accountKey
+    if (!account || !key || !saved.fingerprint || this.fpSeal) return
+    const seal = await Pin.sealForFingerprint(key, account.user_id)
+    const name = Pin.fingerprintSecretName(account.user_id)
+    if (saved.mode === 'start') await this.host.secrets?.set(name, JSON.stringify(seal)).catch(() => {})
+    else await this.host.secrets?.delete(name).catch(() => {})
+    if (this.accountKey === key) this.fpSeal = seal
+  }
+
+  private async openFingerprint(): Promise<Uint8Array> {
+    const account = this.account, seal = this.fpSeal
+    if (!account || !seal || !this.fingerprintReady) throw new Failure('Use your PIN.')
+    if (!(await this.host.desktop!.fingerprint!.verify())) throw new Failure('Fingerprint not recognised. Try again, or use your PIN.')
+    return Pin.openFingerprintSeal(seal, account.user_id)
+  }
+
+  async unlockWithFingerprint() {
+    if (this.phase.name !== 'unlock') throw new Failure('Unlock with your password.')
+    await this.unlockWithKeyFromPin(await this.openFingerprint())
+  }
+
+  async confirmWithFingerprint() {
+    const key = await this.openFingerprint()
+    if (this.phase.name === 'unlocked') {
+      if (!this.accountKey || V.b64(key) !== V.b64(this.accountKey)) throw new Failure('Use your PIN.')
+      return
+    }
+    await this.unlockWithKeyFromPin(key)
   }
 
   /** Unlock screen: the PIN instead of the password. */
   async unlockWithPin(pin: string) {
+    if (this.phase.name !== 'unlock') throw new Failure('Unlock with your password.')
+    await this.unlockWithKeyFromPin(await this.openPin(pin))
+  }
+
+  /** The account key from the PIN, counting wrong tries. */
+  private async openPin(pin: string): Promise<Uint8Array> {
     const account = this.account, seal = this.pinSeal
-    if (!account || !seal || this.phase.name !== 'unlock' || !this.pinReady) throw new Failure('Unlock with your password.')
+    if (!account || !seal || !this.pinReady) throw new Failure('Use your password.')
     const atStart = this.pinMode === 'start'
     const name = Pin.pinSecretName(account.user_id)
     // Counted before the PIN is tried, so quitting halfway doesn't give a free try
@@ -828,6 +1008,10 @@ export class PassStore {
     }
     seal.tries = 0
     if (atStart) await this.host.secrets?.set(name, JSON.stringify(seal)).catch(() => {})
+    return key
+  }
+
+  private async unlockWithKeyFromPin(key: Uint8Array) {
     try {
       await this.unlockWithAccountKey(key)
     } catch (e) {
@@ -844,6 +1028,10 @@ export class PassStore {
     try {
       const seal = Pin.parseSeal(await this.host.secrets.get(Pin.pinSecretName(account.user_id)))
       if (seal && this.account === account && this.phase.name === 'unlock') { this.pinSeal = seal; this.changed() }
+      if (seal && this.fingerprintOn) {
+        const fp = Pin.parseFingerprintSeal(await this.host.secrets.get(Pin.fingerprintSecretName(account.user_id)))
+        if (fp && this.account === account && this.phase.name === 'unlock') { this.fpSeal = fp; this.changed() }
+      }
     } catch { /* keyring locked or gone: the password works */ }
   }
 
@@ -853,6 +1041,7 @@ export class PassStore {
     const saved = account ? load<PinSaved>(this.host.local, Pin.pinSavedKey(account.user_id)) : null
     if (!account || !key || !saved || !this.host.pin) return
     const name = Pin.pinSecretName(account.user_id)
+    void this.armFingerprint(saved)
     try {
       if (this.pinSeal) {
         if (this.pinSeal.tries === 0) return
@@ -883,6 +1072,7 @@ export class PassStore {
       const saved = load<PinSaved>(this.host.local, Pin.pinSavedKey(account.user_id))
       if (saved) store(this.host.local, Pin.pinSavedKey(account.user_id), { ...saved, mode: 'open' } satisfies PinSaved)
       try { await this.host.secrets?.delete(Pin.pinSecretName(account.user_id)) } catch { /* no keyring */ }
+      try { await this.host.secrets?.delete(Pin.fingerprintSecretName(account.user_id)) } catch { /* no keyring */ }
       this.changed()
     }
   }
@@ -938,6 +1128,7 @@ export class PassStore {
     this.changed()
     await this.sync()
     if (!this.syncError) void this.followPinRule()
+    void this.sshAgent?.keys()
     if (!this.syncError && this.vaults.length === 0) {
       try { await this.createVault('Personal', 'personal') } catch { /* shown on next sync */ }
     }
@@ -957,6 +1148,7 @@ export class PassStore {
   }
 
   lock() {
+    this.sshAgent?.locked()
     void this.reporter.flush()
     this.generated = []
     this.links = []
@@ -993,6 +1185,7 @@ export class PassStore {
 
   private forget() {
     void this.clearPin()
+    this.sshAgent?.forget()
     saveSaved(this.host, null, this.remember)
     if (this.account) try { this.host.local?.removeItem(GENERATED_KEY(this.account.user_id)) } catch { /* storage blocked */ }
     this.lock()

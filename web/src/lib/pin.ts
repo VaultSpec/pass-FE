@@ -22,7 +22,14 @@ export type PinMode = 'open' | 'start'
 export interface PinSeal { v: 1; salt: string; kdf: V.Kdf; sealed: V.Envelope; tries: number }
 
 /** Kept with the app's other saved state: the choice, and the PIN sealed under the account key. */
-export interface PinSaved { v: 1; mode: PinMode; box: V.Envelope }
+export interface PinSaved { v: 1; mode: PinMode; box: V.Envelope; fingerprint?: boolean }
+
+/**
+ * The account key for fingerprint unlock, sealed under a random key kept beside it (in memory, or in the keyring with
+ * "Also when Pass starts"). Unlike the PIN, nothing here needs guessing: what keeps it is the keyring and the app
+ * asking fprintd first. That's why it can only be added to a PIN, which stays the fallback.
+ */
+export interface FingerprintSeal { v: 1; k: string; sealed: V.Envelope }
 
 /** The system keyring, from the desktop app. */
 export interface SecretStore {
@@ -37,6 +44,17 @@ const BOX_AAD = (userId: string) => `vsp:v1:pin:${userId}`
 
 export const pinSavedKey = (userId: string) => `vsp.pin.${userId}`
 export const pinSecretName = (userId: string) => `pin:${userId}`
+export const fingerprintSecretName = (userId: string) => `fp:${userId}`
+const FP_AAD = (userId: string) => `vsp:v1:fingerprint-unlock:${userId}`
+
+export async function sealForFingerprint(accountKey: Uint8Array, userId: string): Promise<FingerprintSeal> {
+  const k = V.random(32)
+  return { v: 1, k: V.b64(k), sealed: await V.seal(k, accountKey, FP_AAD(userId)) }
+}
+export const openFingerprintSeal = (seal: FingerprintSeal, userId: string) => V.open(V.unb64(seal.k), seal.sealed, FP_AAD(userId))
+export function parseFingerprintSeal(text: string | null): FingerprintSeal | null {
+  try { const s = text ? JSON.parse(text) as FingerprintSeal : null; return s && s.v === 1 && typeof s.k === 'string' && s.sealed ? s : null } catch { return null }
+}
 
 export const validPin = (pin: string) => new RegExp(`^\\d{${PIN_MIN},${PIN_MAX}}$`).test(pin)
 

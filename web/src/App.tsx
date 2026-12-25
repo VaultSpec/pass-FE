@@ -5,6 +5,7 @@ import { copyRules, ToastProvider } from './ui/kit'
 import { ApproveSignIn, MoveAccount, RecoveryKit, SignIn, Unlock, VerifyCode } from './screens/Auth'
 import { isMovingAccount } from './lib/invite'
 import { Home } from './screens/Home'
+import { BrowserApproval } from './screens/Browser'
 
 /** Locks after the chosen idle time, and when the tab has been hidden that long. */
 function useAutoLock(active: boolean) {
@@ -48,5 +49,5 @@ export function App() {
     case 'unlock': screen = <Unlock key={`${phase.mode}${phase.previous}`} mode={phase.mode} previous={phase.previous} />; break
     case 'unlocked': screen = <Home />; break
   }
-  return <ToastProvider>{screen}</ToastProvider>
+  return <ToastProvider>{screen}<BrowserApproval /></ToastProvider>
 }

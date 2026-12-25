@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Check, ChevronRight, Compass, Copy, Download, Fingerprint, Grid3x3, KeyRound, Laptop, Layers, Lock, LogOut, Monitor, Moon, ShieldCheck, ShieldPlus, Smartphone, Sun, Timer, Trash2, TriangleAlert, Upload, UserX } from 'lucide-react'
+import { Check, ChevronRight, Compass, Copy, Download, Fingerprint, Grid3x3, KeyRound, Laptop, Layers, Lock, LogOut, Monitor, Moon, PanelBottom, Power, ShieldCheck, ShieldPlus, Smartphone, Sun, Timer, Trash2, TriangleAlert, Upload, UserX } from 'lucide-react'
 import { encode } from 'uqr'
 import type { DeviceSession, TotpMethod, TotpSetup, TwoFactorState } from '../lib/api'
 import { lockAfter } from '../lib/recovery'
-import { AUTO_LOCK_KEY, useStore } from '../lib/store'
+import { AUTO_LOCK_KEY, passStore, useStore, type DesktopToggle } from '../lib/store'
 import { PIN_MAX, PIN_MIN, PIN_TRIES, validPin, type PinMode } from '../lib/pin'
-import { Button, Confirm, ErrorText, Field, IconButton, Modal, PasswordInput, Spinner, useCopy, useToast } from '../ui/kit'
+import { Button, Confirm, ErrorText, Field, IconButton, Modal, PasswordInput, Spinner, Toggle, useCopy, useToast } from '../ui/kit'
 import { navigate } from './Home'
+import { BrowserSettings, SshSettings } from './Browser'
 import { Page } from './Page'
 
 /** Deleting the whole VaultSpec account happens on the web, confirmed by an emailed link. */
@@ -94,6 +95,7 @@ export function Settings({ onMenu, onManageVaults, onTour }: { onMenu: () => voi
               description={store.pinMode === 'start' ? 'Works when VaultSpec Pass starts, too.' : store.pinMode === 'open' ? 'Works while VaultSpec Pass is open.' : 'A short PIN instead of your password on this computer.'}
               value={<Status on={store.pinMode != null}>{store.pinMode ? 'On' : 'Off'}</Status>} onClick={() => setModal('pin')} />
           ) : null}
+          {store.pinMode && store.desktop?.fingerprint ? <FingerprintRow /> : null}
           <Row icon={<Timer size={17} />} title="Lock after inactivity" description={most == null ? 'Locks this browser when you step away.' : `${strict?.name ?? 'Your organisation'} asks for ${most} minute${most === 1 ? '' : 's'} at most.`}>
             <select className="select set-select" value={lockAfter(autoLock, most)} aria-label="Lock after inactivity"
               onChange={(e) => { const v = Number(e.target.value); setAutoLock(v); localStorage.setItem(AUTO_LOCK_KEY, String(v)) }}>
@@ -103,6 +105,12 @@ export function Settings({ onMenu, onManageVaults, onTour }: { onMenu: () => voi
           <Row icon={<Lock size={17} />} title="Lock now" onClick={() => store.lock()} />
         </div>
       </Section>
+
+      <DesktopSettings />
+
+      <BrowserSettings Section={Section} Row={Row} />
+
+      <SshSettings Section={Section} Row={Row} />
 
       <Section title="Vaults & data" description="Organize items, and move them in or out.">
         <div className="group">
@@ -363,6 +371,58 @@ function PinUnlock({ onClose }: { onClose: () => void }) {
       </> : <p className="muted small">Your vault will unlock with your password only.</p>}
       <ErrorText>{error}</ErrorText>
     </Modal>
+  )
+}
+
+/** With a PIN on: a finger on the reader instead (fprintd). Shown once a finger is enrolled for this login. */
+function FingerprintRow() {
+  const store = useStore()
+  const toast = useToast()
+  const [possible, setPossible] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { store.fingerprintPossible().then(setPossible).catch(() => setPossible(false)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  if (possible == null) return null
+  return (
+    <Row icon={<Fingerprint size={17} />} title="Unlock with fingerprint"
+      description={possible ? 'Your PIN still works when the reader doesn’t.' : 'Enroll a finger for your login first, such as with fprintd-enroll.'}>
+      <Toggle label="Unlock with fingerprint" checked={store.fingerprintOn} onChange={(v) => {
+        if (busy || (v && !possible)) return
+        setBusy(true)
+        store.setFingerprint(v).then(() => toast(v ? 'Fingerprint on' : 'Fingerprint off')).catch((e: Error) => toast(e.message)).finally(() => setBusy(false))
+      }} />
+    </Row>
+  )
+}
+
+/** A desktop setting kept by the app itself, shown once it answers. */
+function DesktopRow({ setting, icon, title, description }: { setting: DesktopToggle; icon: ReactNode; title: string; description: string }) {
+  const [on, setOn] = useState<boolean | null>(null)
+  const toast = useToast()
+  useEffect(() => { setting.get().then(setOn).catch(() => setOn(null)) }, [setting])
+  if (on == null) return null
+  return (
+    <Row icon={icon} title={title} description={description}>
+      <Toggle label={title} checked={on} onChange={(v) => {
+        setOn(v)
+        setting.set(v).catch(() => { setOn(!v); toast('That couldn’t be changed') })
+      }} />
+    </Row>
+  )
+}
+
+/** The desktop apps: the tray and start at login. */
+function DesktopSettings() {
+  const desktop = passStore.desktop
+  if (!desktop?.tray && !desktop?.autostart) return null
+  return (
+    <Section title="Desktop" description="How VaultSpec Pass runs on this computer.">
+      <div className="group">
+        {desktop.tray ? <DesktopRow setting={desktop.tray} icon={<PanelBottom size={17} />} title="Keep running in the tray"
+          description="Closing the window keeps VaultSpec Pass in the tray, so the browser extension and PIN unlock keep working." /> : null}
+        {desktop.autostart ? <DesktopRow setting={desktop.autostart} icon={<Power size={17} />} title="Start when you log in"
+          description="Opens in the tray, locked." /> : null}
+      </div>
+    </Section>
   )
 }
 
