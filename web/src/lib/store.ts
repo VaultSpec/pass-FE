@@ -207,6 +207,8 @@ export interface DesktopHost {
   browserHosts?: DesktopToggle
   /** The SSH agent's requests. */
   ssh?: AgentChannel
+  /** A yes/no question in a small window of its own (the SSH agent's, while the vault is open), as the Mac's panel. */
+  popup?: (ask: SshAsk) => Promise<string | null>
   /** fprintd: a finger is enrolled, and checking one. */
   fingerprint?: { available(): Promise<boolean>; verify(): Promise<boolean> }
   /** The SSH agent on or off, and its socket. */
@@ -378,11 +380,20 @@ export class PassStore {
         local: host.local,
         unlocked: () => this.phase.name === 'unlocked',
         items: () => this.items,
-        approve: (ask) => new Promise<SshAnswer>((resolve) => {
-          this.sshAsk = { ask, resolve }
-          host.desktop?.showWindow?.()
-          this.changed()
-        }),
+        approve: async (ask) => {
+          // Open vault: a popup of its own; locked: the window, which unlocks
+          if (this.phase.name === 'unlocked' && host.desktop?.popup) {
+            try {
+              const a = await host.desktop.popup(ask)
+              return a === 'once' || a === 'locked' ? a : null
+            } catch { /* no popup: the window instead */ }
+          }
+          return new Promise<SshAnswer>((resolve) => {
+            this.sshAsk = { ask, resolve }
+            host.desktop?.showWindow?.()
+            this.changed()
+          })
+        },
         waitForUnlock: async () => {
           // Read afresh each time: the phase changes while this waits
           const phase = (): string => this.phase.name
