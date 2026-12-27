@@ -12,7 +12,7 @@ import * as Org from '../crypto/org'
 import * as L from '../crypto/links'
 import { argon2 } from '../crypto/kdf'
 import { ACCOUNT_API, ApiError, cloud, downloadBlob, PassClient, uploadBlob } from './api'
-import { AccountClient, AccountError, type Domain, type SignedIn } from '../account'
+import { AccountClient, AccountError, type Domain, type PhoneApproval, type SignedIn } from '../account'
 import { invites } from './invite'
 import { Reporter } from './activity'
 import { isReadOnly } from './billing'
@@ -325,6 +325,9 @@ export class PassStore {
     again?: V.NewAccount
     /** Version 2 two-step sign-in, waiting for the code. */
     twoFactor?: (code: string) => Promise<SignedIn>
+    /** Version 2: asks the phone to approve instead, and the request it's answering. */
+    askPhone?: () => Promise<PhoneApproval | null>
+    phone?: PhoneApproval
     /** What the account recovery kit's Continue does. */
     afterKit?: () => Promise<void>
   } = {}
@@ -513,14 +516,24 @@ export class PassStore {
       const r = await accounts.signIn(name.trim(), password)
       if (r.status === 'signed_in') return this.finishSignInV2(r, password)
       if (r.status === 'two_factor_required') {
-        this.pending = { password, twoFactor: r.complete }
+        this.pending = { password, twoFactor: r.complete, askPhone: r.askPhone }
         this.email = name.trim()
-        this.phase = { name: 'verify', email: this.email, totp: true }
+        // The phone first when one is set up for it; a problem asking it leaves the code
+        if (!(await this.askPhone().catch(() => false))) this.phase = { name: 'verify', email: this.email, totp: true }
         return this.changed()
       }
       if (!r.legacy) throw new Failure('Wrong username or password.')
     }
     return this.signInV1(name, password)
+  }
+
+  /** Version 2: asks the phone, and shows the number to tap there. False when no phone is set up for it. */
+  private async askPhone(): Promise<boolean> {
+    const phone = await this.pending.askPhone?.()
+    if (!phone) return false
+    this.pending.phone = phone
+    this.phase = { name: 'approve', email: this.email, number: phone.number, requestId: phone.requestId, pollToken: phone.code, expiresAt: phone.expiresAt }
+    return true
   }
 
   /** Password first; then approval on the user's phone if they have one set up, or a code. */
@@ -538,6 +551,10 @@ export class PassStore {
   async requestApprovalAgain() {
     const password = this.pending.password
     if (!password) return this.backToSignIn()
+    if (this.pending.askPhone) {
+      if (!(await this.askPhone())) this.phase = { name: 'verify', email: this.email, totp: true }
+      return this.changed()
+    }
     await this.signInV1(this.email, password)
   }
 
@@ -545,6 +562,10 @@ export class PassStore {
   async useCodeInstead() {
     const password = this.pending.password
     if (!password) return this.backToSignIn()
+    if (this.pending.twoFactor) {
+      this.phase = { name: 'verify', email: this.email, totp: true }
+      return this.changed()
+    }
     const result = await cloud.login(this.email, password)
     this.phase = { name: 'verify', email: this.email, totp: result.status === 'totp_required' }
     this.changed()
@@ -555,6 +576,15 @@ export class PassStore {
     const phase = this.phase
     const password = this.pending.password
     if (phase.name !== 'approve' || !password) return false
+    const { phone, twoFactor } = this.pending
+    if (phone && twoFactor) {
+      if (!(await phone.approved())) return false
+      // The screen may have moved on (a code instead, or a new request) while the answer was on its way
+      const now = this.phase
+      if (now.name !== 'approve' || now.requestId !== phase.requestId) return false
+      await this.finishSignInV2(await twoFactor(phone.code), password)
+      return true
+    }
     const result = await cloud.approval(phase.requestId, phase.pollToken)
     if (result.status !== 'approved') return false
     await this.finishSignIn(result, password)
