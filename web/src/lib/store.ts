@@ -262,6 +262,14 @@ function saveSaved(host: StoreHost, value: Saved | null, remember: boolean) {
 
 export class Failure extends Error {}
 
+/** A dropped connection or a busy server: worth trying again, unlike a refusal. */
+function isPassing(e: unknown): boolean {
+  if (e instanceof ApiError) return e.code === 'offline' || e.status === 429 || e.status >= 500
+  if (e instanceof AccountError) return e.status === 429 || e.status >= 500
+  // The account client leaves fetch's own error for a connection that failed
+  return e instanceof TypeError
+}
+
 /** A version 2 password check that failed. */
 const isWrongPassword = (e: unknown) => e instanceof AccountError && (e.code === 'login_failed' || e.status === 401)
 
@@ -328,6 +336,8 @@ export class PassStore {
     /** Version 2: asks the phone to approve instead, and the request it's answering. */
     askPhone?: () => Promise<PhoneApproval | null>
     phone?: PhoneApproval
+    /** The phone approved and the account is signed in: what's left, kept so it can be tried again if the connection drops. */
+    finishApproved?: () => Promise<void>
     /** What the account recovery kit's Continue does. */
     afterKit?: () => Promise<void>
   } = {}
@@ -532,6 +542,7 @@ export class PassStore {
     const phone = await this.pending.askPhone?.()
     if (!phone) return false
     this.pending.phone = phone
+    this.pending.finishApproved = undefined
     this.phase = { name: 'approve', email: this.email, number: phone.number, requestId: phone.requestId, pollToken: phone.code, expiresAt: phone.expiresAt }
     return true
   }
@@ -571,24 +582,43 @@ export class PassStore {
     this.changed()
   }
 
-  /** Asks whether the phone has answered. True once signed in; throws if it was denied or expired. */
+  /**
+   * Asks whether the phone has answered. True once signed in; throws if it was denied or expired. False means ask again:
+   * no answer yet, or VaultSpec couldn't be reached, as when a phone's browser is in the background.
+   */
   async checkApproval(): Promise<boolean> {
+    try {
+      const finish = this.pending.finishApproved ?? await this.takeApproval()
+      if (!finish) return false
+      await finish()
+      return true
+    } catch (e) {
+      if (isPassing(e)) return false
+      throw e
+    }
+  }
+
+  /** What finishes the sign-in once the phone approved it; null while it waits, or if the screen has moved on. */
+  private async takeApproval(): Promise<(() => Promise<void>) | null> {
     const phase = this.phase
     const password = this.pending.password
-    if (phase.name !== 'approve' || !password) return false
+    if (phase.name !== 'approve' || !password) return null
+    const movedOn = () => this.phase.name !== 'approve' || this.phase.requestId !== phase.requestId
     const { phone, twoFactor } = this.pending
+    let finish: () => Promise<void>
     if (phone && twoFactor) {
-      if (!(await phone.approved())) return false
-      // The screen may have moved on (a code instead, or a new request) while the answer was on its way
-      const now = this.phase
-      if (now.name !== 'approve' || now.requestId !== phase.requestId) return false
-      await this.finishSignInV2(await twoFactor(phone.code), password)
-      return true
+      if (!(await phone.approved()) || movedOn()) return null
+      const signedIn = await twoFactor(phone.code)
+      finish = () => this.finishSignInV2(signedIn, password)
+    } else {
+      const result = await cloud.approval(phase.requestId, phase.pollToken)
+      if (result.status !== 'approved') return null
+      finish = () => this.finishSignIn(result, password)
     }
-    const result = await cloud.approval(phase.requestId, phase.pollToken)
-    if (result.status !== 'approved') return false
-    await this.finishSignIn(result, password)
-    return true
+    // A code instead, or a new request, while the answer was on its way
+    if (movedOn()) return null
+    this.pending.finishApproved = finish
+    return finish
   }
 
   /** A version 2 account: a username, and keys made on this device. Shows the account's recovery key next. */

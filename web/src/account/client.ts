@@ -180,7 +180,7 @@ export class AccountClient {
    * it (or this Cloud doesn't have it). Calling it again sends a new request.
    */
   private async askPhone(loginId: string): Promise<PhoneApproval | null> {
-    let r: { status: string; requestId: string; number: number; pollToken: string; expiresAt: string };
+    let r: { status: string; requestId: string; number: number; pollToken: string; expiresAt: string; expiresIn?: number };
     try {
       r = await this.call("POST", "/v2/login/approval", { loginId });
     } catch (err) {
@@ -189,7 +189,9 @@ export class AccountClient {
     }
     if (r.status !== "approval_pending") return null;
     return {
-      requestId: r.requestId, number: r.number, code: r.pollToken, expiresAt: r.expiresAt,
+      requestId: r.requestId, number: r.number, code: r.pollToken,
+      // Counted from now, so a wrong clock here doesn't matter
+      expiresAt: r.expiresIn ? new Date(Date.now() + r.expiresIn * 1000).toISOString() : r.expiresAt,
       approved: async () => (await this.call<{ status: string }>("POST", "/v2/login/approval/check",
         { loginId, requestId: r.requestId, pollToken: r.pollToken })).status === "approved",
     };

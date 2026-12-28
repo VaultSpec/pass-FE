@@ -279,6 +279,7 @@ export function ApproveSignIn({ email, number, requestId, expiresAt }: { email: 
   useEffect(() => {
     setProblem(null)
     let stopped = false
+    let late = 0
     let timer: ReturnType<typeof setTimeout>
     const check = async () => {
       try {
@@ -288,22 +289,24 @@ export function ApproveSignIn({ email, number, requestId, expiresAt }: { email: 
         if (!stopped) setProblem((e as Error).message)
         return
       }
-      if (!stopped) timer = setTimeout(check, 2000)
+      if (stopped) return
+      // It may have been approved just in time, so the server says when it's too late; a few tries if it can't be reached
+      if (Date.now() >= Date.parse(expiresAt) && ++late > 5) return setProblem('The request expired before it was approved.')
+      timer = setTimeout(check, 2000)
     }
     timer = setTimeout(check, 1500)
     const tick = setInterval(() => setLeft(Math.max(0, Math.round((Date.parse(expiresAt) - Date.now()) / 1000))), 1000)
     return () => { stopped = true; clearTimeout(timer); clearInterval(tick) }
   }, [requestId, expiresAt])
 
-  const expired = left === 0 && !problem
   return (
-    <AuthFrame title={problem || expired ? 'Not approved' : 'Approve on your phone'}
-      subtitle={problem || expired
-        ? (problem ?? 'The request expired before it was approved.')
+    <AuthFrame title={problem ? 'Not approved' : 'Approve on your phone'}
+      subtitle={problem
+        ? problem
         : <>Open the notification from <b style={{ color: 'var(--text)' }}>VaultSpec Authenticator</b> and tap this number to sign in as <b style={{ color: 'var(--text)' }}>{email}</b>.</>}
       foot={<button className="link-btn" onClick={() => passStore.backToSignIn()}><ArrowLeft size={14} style={{ verticalAlign: -2 }} /> Use a different account</button>}>
       <div className="stack" style={{ gap: 18 }}>
-        {problem || expired ? (
+        {problem ? (
           <Button size="lg" block working={working} onClick={() => run(() => passStore.requestApprovalAgain())}>Send a New Request</Button>
         ) : (
           <>
@@ -313,7 +316,7 @@ export function ApproveSignIn({ email, number, requestId, expiresAt }: { email: 
         )}
         <ErrorText>{error}</ErrorText>
         <p className="hint" style={{ textAlign: 'center' }}>
-          {problem || expired ? 'Or ' : 'No notification? Open VaultSpec Authenticator, or '}
+          {problem ? 'Or ' : 'No notification? Open VaultSpec Authenticator, or '}
           <button type="button" className="link-btn" onClick={() => run(() => passStore.useCodeInstead())}>use a code instead</button>
         </p>
       </div>
